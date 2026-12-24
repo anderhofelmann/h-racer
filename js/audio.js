@@ -4,7 +4,7 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sound {
-    constructor() { this.ctx = null; this.volume = 0.7; this.unlocked = false; this.prevGear = 1; this.prevThr = 0; }
+    constructor() { this.ctx = null; this.volume = 0.7; this.unlocked = false; this.prevGear = 1; this.prevThr = 0; this.mix = { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1 }; }
 
     // o navegador só deixa tocar som depois de um clique, toque ou tecla
     start() {
@@ -31,11 +31,15 @@ export class Sound {
         const comp = c.createDynamicsCompressor();
         comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
         this.master.connect(comp).connect(c.destination);
+        // canais do mixer (Ajustes → Som): cada um com o seu volume
+        this.bus = {};
+        for (const k of ['motor', 'efeitos', 'carros', 'radio']) { const g = c.createGain(); g.gain.value = this.mix[k] ?? 0.8; g.connect(this.master); this.bus[k] = g; }
+        this.duck = 1;   // abaixa motor, efeitos e carros enquanto o rádio fala
         // ruído base (reaproveitado por várias camadas)
         const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         this.noiseBuf = buf;
-        const noise = (type, f, q, dest = this.master) => {
+        const noise = (type, f, q, dest = this.bus.efeitos) => {
             const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
             const filt = c.createBiquadFilter(); filt.type = type; filt.frequency.value = f; filt.Q.value = q;
             const g = c.createGain(); g.gain.value = 0;
@@ -58,7 +62,7 @@ export class Sound {
         this.engDrive = shaper(2.6);
         this.engLow = c.createBiquadFilter(); this.engLow.type = 'lowpass'; this.engLow.Q.value = 1.2;
         this.engBody = c.createBiquadFilter(); this.engBody.type = 'peaking'; this.engBody.frequency.value = 180; this.engBody.gain.value = 6; this.engBody.Q.value = 0.9;
-        this.engDrive.connect(this.engBody).connect(this.engLow).connect(this.engBus).connect(this.master);
+        this.engDrive.connect(this.engBody).connect(this.engLow).connect(this.engBus).connect(this.bus.motor);
         const layer = (wave, mul, gain, detune = 0) => {
             const o = c.createOscillator(); if (wave === 'custom') o.setPeriodicWave(this.engineWave); else o.type = wave;
             o.detune.value = detune;
@@ -78,7 +82,7 @@ export class Sound {
         // turbo: assobio agudo que sobe com giro e acelerador
         this.turbo = c.createOscillator(); this.turbo.type = 'sine';
         this.turboG = c.createGain(); this.turboG.gain.value = 0;
-        this.turbo.connect(this.turboG).connect(this.master); this.turbo.start();
+        this.turbo.connect(this.turboG).connect(this.bus.motor); this.turbo.start();
         // pneus, freio, vento, zebra e grama
         this.squeal = noise('bandpass', 1300, 9);
         this.brakeHum = noise('bandpass', 700, 2.2);
@@ -91,7 +95,7 @@ export class Sound {
         this.kerbLfo.connect(this.kerbDepth).connect(this.kerb.g.gain); this.kerbLfo.start();
         this.kerbThump = c.createOscillator(); this.kerbThump.type = 'triangle'; this.kerbThump.frequency.value = 55;
         this.kerbThumpG = c.createGain(); this.kerbThumpG.gain.value = 0;
-        this.kerbThump.connect(this.kerbThumpG).connect(this.master); this.kerbThump.start();
+        this.kerbThump.connect(this.kerbThumpG).connect(this.bus.efeitos); this.kerbThump.start();
 
         // ── carros por perto: duas vozes com posição no estéreo ──
         this.others = [0, 1].map(() => {
@@ -104,13 +108,22 @@ export class Sound {
                 const gg = c.createGain(); gg.gain.value = g; o.connect(gg).connect(drv); o.start(); return { o, mul };
             });
             drv.connect(lp).connect(bus);
-            if (pan) bus.connect(pan).connect(this.master); else bus.connect(this.master);
+            if (pan) bus.connect(pan).connect(this.bus.carros); else bus.connect(this.bus.carros);
             return { bus, lp, pan, os };
         });
     }
 
     get running() { return !!this.ctx && this.ctx.state === 'running'; }
     setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+    setMix(mix) {
+        Object.assign(this.mix, mix);
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        for (const k of ['motor', 'efeitos', 'carros']) this.bus[k].gain.setTargetAtTime(this.mix[k] * this.duck, t, 0.05);
+        this.bus.radio.gain.setTargetAtTime(this.mix.radio, t, 0.05);
+    }
+    // rádio falando: os outros sons abaixam para a voz ficar clara
+    setDuck(on) { this.duck = on ? 0.32 : 1; this.setMix({}); }
 
     // carros próximos: [{ rpm, level 0..1, doppler, pan -1..1 }]
     othersUpdate(list) {
@@ -139,7 +152,7 @@ export class Sound {
             const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 300 + Math.random() * 500; f.Q.value = 1.5;
             const g = c.createGain();
             g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.5 * strength * (0.5 + Math.random() * 0.5), t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
-            src.connect(f).connect(g).connect(this.master);
+            src.connect(f).connect(g).connect(this.bus.motor);
             src.start(t0, Math.random()); src.stop(t0 + 0.08);
         }
     }
@@ -207,11 +220,11 @@ export class Sound {
         const o = c.createOscillator(), g = c.createGain();
         o.type = 'square'; o.frequency.setValueAtTime(open ? 1450 : 1150, t0); o.frequency.setValueAtTime(open ? 1900 : 850, t0 + 0.05);
         g.gain.setValueAtTime(0.05, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
-        o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + 0.12);
+        o.connect(g).connect(this.bus.radio); o.start(t0); o.stop(t0 + 0.12);
         const src = c.createBufferSource(); src.buffer = this.noiseBuf;
         const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.8;
         const ng = c.createGain(); ng.gain.setValueAtTime(0.06, t0); ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-        src.connect(f).connect(ng).connect(this.master); src.start(t0, Math.random()); src.stop(t0 + 0.2);
+        src.connect(f).connect(ng).connect(this.bus.radio); src.start(t0, Math.random()); src.stop(t0 + 0.2);
     }
 
     beep(freq, dur) {
@@ -219,14 +232,14 @@ export class Sound {
         const c = this.ctx, o = c.createOscillator(), g = c.createGain();
         o.type = 'sine'; o.frequency.value = freq;
         g.gain.setValueAtTime(0.25, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-        o.connect(g).connect(this.master); o.start(); o.stop(c.currentTime + dur + 0.02);
+        o.connect(g).connect(this.bus.efeitos); o.start(); o.stop(c.currentTime + dur + 0.02);
     }
     click() {
         if (!this.ctx) return;
         const c = this.ctx, o = c.createOscillator(), g = c.createGain();
         o.type = 'square'; o.frequency.value = 140;
         g.gain.setValueAtTime(0.12, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.06);
-        o.connect(g).connect(this.master); o.start(); o.stop(c.currentTime + 0.07);
+        o.connect(g).connect(this.bus.efeitos); o.start(); o.stop(c.currentTime + 0.07);
     }
     // batida: pancada grave + estalo de fibra de carbono
     hit(strength) {
@@ -235,10 +248,10 @@ export class Sound {
         const o = c.createOscillator(), g = c.createGain();
         o.type = 'triangle'; o.frequency.setValueAtTime(90, t0); o.frequency.exponentialRampToValueAtTime(35, t0 + 0.25);
         g.gain.setValueAtTime(0.9 * s, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
-        o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + 0.32);
+        o.connect(g).connect(this.bus.efeitos); o.start(t0); o.stop(t0 + 0.32);
         const src = c.createBufferSource(); src.buffer = this.noiseBuf;
         const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800;
         const ng = c.createGain(); ng.gain.setValueAtTime(0.5 * s, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
-        src.connect(f).connect(ng).connect(this.master); src.start(t0, Math.random()); src.stop(t0 + 0.2);
+        src.connect(f).connect(ng).connect(this.bus.efeitos); src.start(t0, Math.random()); src.stop(t0 + 0.2);
     }
 }

@@ -129,7 +129,15 @@
         <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
         <label class="chave"><span>Rádio da equipe (engenheiro)</span><input type="checkbox" id="optRadio"><i></i></label>
         <label class="chave"><span>Voz no rádio (sem ela, só a legenda)</span><input type="checkbox" id="optVoz"><i></i></label>
-        <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
+        <span class="rotulo" style="margin-top:6px">SOM · MIXER</span>
+        <div class="mixer">
+          <label class="faixa"><span>Geral</span><input type="range" id="optVolume" min="0" max="1" step="0.05"><button class="pequeno" data-teste="tudo" title="Ouvir tudo junto">▶ Tudo</button></label>
+          <label class="faixa"><span>Motor</span><input type="range" data-mix="motor" min="0" max="1.5" step="0.05"><button class="pequeno" data-teste="motor">▶</button></label>
+          <label class="faixa"><span>Efeitos (pneus, freio, zebra)</span><input type="range" data-mix="efeitos" min="0" max="1.5" step="0.05"><button class="pequeno" data-teste="efeitos">▶</button></label>
+          <label class="faixa"><span>Outros carros</span><input type="range" data-mix="carros" min="0" max="1.5" step="0.05"><button class="pequeno" data-teste="carros">▶</button></label>
+          <label class="faixa"><span>Rádio da equipe</span><input type="range" data-mix="radio" min="0" max="1" step="0.05"><button class="pequeno" data-teste="radio">▶</button></label>
+          <small class="cinza">Quando o engenheiro fala, os outros sons abaixam sozinhos. "▶ Tudo" toca motor, um carro passando e o rádio juntos, para acertar a mistura.</small>
+        </div>
       </div>
       <div class="cartao">
         <span class="rotulo">VOLANTE E PEDAIS</span>
@@ -164,6 +172,8 @@
   </div>
 </div>
 
+<div class="radio-legenda escondido" id="hRadio"><b>RÁDIO · ENGENHEIRO</b><span></span></div>
+
 <!-- controles de toque (celular e tablet) -->
 <div id="toque" class="escondido" aria-hidden="true">
   <div class="toque-dir" data-toque="direcao"><span class="toque-botao"></span><small>arraste para virar</small></div>
@@ -185,7 +195,6 @@
     <div id="hInvalida" class="aviso escondido">VOLTA INVÁLIDA</div>
   </div>
   <div class="caixa torre escondido" id="hTorre"></div>
-  <div class="radio escondido" id="hRadio"><b>RÁDIO · ENGENHEIRO</b><span></span></div>
   <div class="largada escondido" id="hLargada"><span></span><span></span><span></span><span></span><span></span></div>
   <div class="caixa delta escondido" id="hDeltaCaixa"><div class="rotulo">VS. MELHOR VOLTA</div><div id="hDelta">–</div></div>
   <div class="caixa mapa"><svg id="hMapa" viewBox="0 0 300 170" aria-label="Mapa da pista"></svg></div>
@@ -222,6 +231,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=14"></script>
+<script type="module" src="js/main.js?v=16"></script>
 </body>
 </html>

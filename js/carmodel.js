@@ -64,6 +64,38 @@ function tireGeometry(r, w) {
     return new THREE.LatheGeometry(pts, 32);
 }
 
+// Patrocinadores: painéis desenhados num canvas (com o logo, quando existe a imagem)
+const sponsorCache = new Map();
+function sponsorTexture(id) {
+    if (sponsorCache.has(id)) return sponsorCache.get(id);
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const x = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const text = (t, bg, fg, sub) => {
+        x.fillStyle = bg; x.fillRect(0, 0, 512, 128);
+        x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = `italic 800 ${sub ? 70 : 82}px "Barlow Condensed", Arial, sans-serif`; x.fillText(t, 256, sub ? 54 : 66);
+        if (sub) { x.font = '600 22px Inter, Arial, sans-serif'; x.globalAlpha = 0.8; x.fillText(sub, 256, 104); x.globalAlpha = 1; }
+        tex.needsUpdate = true;
+    };
+    const logo = (src, bg, pad) => {
+        x.fillStyle = bg; x.fillRect(0, 0, 512, 128);
+        const im = new Image();
+        im.onload = () => {
+            x.fillStyle = bg; x.fillRect(0, 0, 512, 128);
+            const k = Math.min((512 - pad * 2) / im.width, (128 - pad * 2) / im.height), w = im.width * k, h = im.height * k;
+            x.drawImage(im, (512 - w) / 2, (128 - h) / 2, w, h); tex.needsUpdate = true;
+        };
+        im.src = src;
+    };
+    if (id === 'casas') { text('CASAS CURITIBA', '#FFFFFF', '#6E6B57'); logo('img/patrocinadores/casas-curitiba.png', '#FFFFFF', 10); }
+    else if (id === 'brise') { text('BRISE', '#243845', '#FFFFFF', 'ESQUADRIAS EM ALUMÍNIO'); logo('img/patrocinadores/brise-esquadrias.png', '#243845', 6); }
+    else if (id === 'andersoft') text('ANDERSOFT', '#0D1016', '#FFFFFF', 'SOLUÇÕES PARA INTERNET');
+    else text(id, '#15181D', '#FFFFFF');
+    sponsorCache.set(id, tex);
+    return tex;
+}
+
 function numberTexture(num, bg, fg) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const x = c.getContext('2d');
@@ -108,8 +140,8 @@ export function createCar(opts = {}) {
             { z: -1.0, w: 0.26, h: 0.24, y: 0.25 }, { z: -1.6, w: 0.1, h: 0.12, y: 0.2 },
         ], { x0: s * 0.5 }), M.paint, 0, 0, 0);
         add(loft([{ z: 0.64, w: 0.22, h: 0.26, y: 0.31 }, { z: 0.6, w: 0.24, h: 0.28, y: 0.31 }], { x0: s * 0.5 }), M.carbon, 0, 0, 0);
-        // faixa de destaque na lateral
-        add(new THREE.BoxGeometry(0.012, 0.06, 0.9), M.accent, s * 0.705, 0.36, -0.05);
+        // faixa de destaque na lateral (carros sem patrocinador)
+        if (!opts.sponsors) add(new THREE.BoxGeometry(0.012, 0.06, 0.9), M.accent, s * 0.705, 0.36, -0.05);
     }
     // entrada de ar acima do piloto
     add(loft([{ z: -0.2, w: 0.26, h: 0.22, y: 0.88 }, { z: -0.35, w: 0.3, h: 0.34, y: 0.84 }, { z: -0.75, w: 0.22, h: 0.3, y: 0.78 }, { z: -1.15, w: 0.08, h: 0.1, y: 0.72 }]), M.accent, 0, 0, 0);
@@ -161,6 +193,18 @@ export function createCar(opts = {}) {
         const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xdfe6ee }));
         m.rotation.y = Math.PI; m.position.set(s * 0.44, 0.66, 0.597); m.visible = false;
         body.add(m); mirrors.push(m);
+    }
+    // patrocinadores: laterais, tampa do motor e asa traseira
+    if (opts.sponsors && !ghost) {
+        const sp = opts.sponsors;   // { lateral, motor, asa }
+        const decal = (id, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sponsorTexture(id), roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
+        for (const s of [1, -1]) {
+            // plano virado para fora; nos dois lados o texto lê da frente para trás
+            const a = decal(sp.lateral, 0.86, 0.215); a.position.set(s * 0.714, 0.34, -0.12); a.rotation.y = s * Math.PI / 2; body.add(a);
+            const b = decal(sp.motor, 0.56, 0.14); b.position.set(s * 0.287, 0.63, -0.86); b.rotation.y = s * Math.PI / 2 - s * 0.09; body.add(b);
+        }
+        // asa traseira: deitado sobre o flap de cima, legível para quem vem atrás
+        const w = decal(sp.asa, 0.94, 0.19); w.position.set(0, 1.065, -2.32); w.rotation.set(-Math.PI / 2 - 0.5, 0, Math.PI); body.add(w);
     }
     // número no bico
     const numMat = new THREE.MeshStandardMaterial({ map: numberTexture(opts.number ?? 7, '#' + paint.getHexString(), '#15181d'), transparent: ghost, opacity: ghost ? 0.3 : 1, roughness: 0.4 });

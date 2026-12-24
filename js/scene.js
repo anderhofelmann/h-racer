@@ -119,7 +119,7 @@ export function buildWorld(track, renderer, settings) {
     ground.rotation.x = -Math.PI / 2; ground.position.set(track.x.reduce((a, b) => a + b) / track.n, -0.03, track.z.reduce((a, b) => a + b) / track.n);
     ground.receiveShadow = true; scene.add(ground);
     // barreiras de pneus com faixas
-    const ads = ['PNEUS ROCHA', 'CAFÉ TROPEIRO', 'H-RACER', 'BANCO SOL', 'OLEO VALE'];
+    const ads = ['PNEUS ROCHA', 'CASAS CURITIBA', 'H-RACER', 'ANDERSOFT', 'BANCO SOL', 'BRISE ESQUADRIAS', 'OLEO VALE'];
     const wallTex = street
         ? canvasTex(512, 64, (x, w, h) => { x.fillStyle = '#C9CCD1'; x.fillRect(0, 0, w, h); const a = ads[Math.floor(Math.random() * ads.length)]; x.fillStyle = '#1F57C2'; x.fillRect(0, 10, w, 34); x.fillStyle = '#fff'; x.font = 'italic 800 26px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.fillText(a + '   ·   ' + a, w / 2, 37); x.fillStyle = '#9A9DA3'; x.fillRect(0, h - 8, w, 8); })
         : canvasTex(128, 32, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#E8E8E8' : '#1F57C2'; x.fillRect(i * 16, 0, 16, h); } x.fillStyle = '#16181c'; x.fillRect(0, h * 0.62, w, h * 0.38); });
@@ -129,7 +129,8 @@ export function buildWorld(track, renderer, settings) {
         for (let k = 0; k <= N; k++) {
             const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.y[i];
             pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
-            uv.push(k * STEP / (street ? 24 : 6), 0, k * STEP / (street ? 24 : 6), 1);
+            const uu = s * k * STEP / (street ? 24 : 6);   // lado direito com a textura invertida: as propagandas leem certo dos dois lados
+            uv.push(uu, 0, uu, 1);
             if (k > 0) { const q = k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
         }
         const g = new THREE.BufferGeometry();

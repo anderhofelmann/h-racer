@@ -20,7 +20,7 @@ import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePo
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -61,6 +61,7 @@ const TOUCH = Input.isTouchDevice();
 if (TOUCH) { input.attachTouch($('toque')); document.body.classList.add('toque-ativo'); }
 const sound = new Sound();
 sound.setVolume(settings.volume);
+sound.setMix(settings.mix);
 // rádio da equipe: legenda no painel + voz do navegador
 const radio = new Radio(sound, settings, (text) => {
     const el = $('hRadio');
@@ -70,7 +71,11 @@ const firstName = () => ((settings.playerName || '').trim().split(/\s+/)[0]) || 
 
 // ── pista e mundo (trocam no menu) ──
 let track, world, scene, hudMap;
-const playerModel = createCar({ paint: '#E9EDF3', accent: '#FF6A2B', number: 7 });
+// patrocinadores da Höfelmann Racing (equipe do jogador)
+const HOFELMANN_SPONSORS = { lateral: 'casas', motor: 'brise', asa: 'andersoft' };
+const OTHER_SPONSORS = ['PNEUS ROCHA', 'CAFÉ TROPEIRO', 'BANCO SOL', 'OLEO VALE', 'TELECOM SUL', 'LUZ ENERGIA', 'MOTO PEÇAS', 'AGRO VERDE', 'SEGUROS ALFA'];
+const sponsorsFor = (team) => team === 0 ? HOFELMANN_SPONSORS : { lateral: OTHER_SPONSORS[team % 9], motor: OTHER_SPONSORS[(team + 3) % 9], asa: OTHER_SPONSORS[(team + 6) % 9] };
+const playerModel = createCar({ paint: '#E9EDF3', accent: '#FF6A2B', number: 7, sponsors: HOFELMANN_SPONSORS });
 const ghostModel = createCar({ ghost: true, number: 7 });
 ghostModel.root.visible = false;
 let aiModels = [];   // [{entity, model}]
@@ -129,7 +134,7 @@ function startSession(mode, champ = false, keepWeather = false) {
         : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
-        const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number });
+        const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number, sponsors: sponsorsFor(e.driver.team) });
         scene.add(model.root);
         e.model = model;
         aiModels.push({ entity: e, model });
@@ -524,6 +529,36 @@ function drawTele() {
     $('teleResumo').innerHTML = txt;
 }
 
+// ── teste de som no mixer: toca cada canal sem precisar correr ──
+let previewUntil = 0;
+function previewSound(kind) {
+    sound.start(); sound.setMix(settings.mix);
+    const dur = kind === 'radio' ? 0 : kind === 'tudo' ? 6.5 : 3.2;
+    const t0 = performance.now(); previewUntil = t0 + dur * 1000;
+    if (kind === 'radio' || kind === 'tudo') setTimeout(() => radio.say(`Rádio check, ${firstName()}. Está me ouvindo bem? Pneus na temperatura, carro pronto.`, { prio: 3, force: true }), kind === 'tudo' ? 900 : 0);
+    if (!dur) return;
+    const fake = { rpm: 5000, speed: 0, kmh: 0, gear: 2, tires: [0, 1, 2, 3].map(() => ({ surface: 'asfalto', slip: 0, lock: false })), brakeIn: 0 };
+    const tick = () => {
+        const now = performance.now(), e = (now - t0) / 1000;
+        if (now > previewUntil) { sound.update(fake, 0, true); return; }
+        const motor = kind === 'motor' || kind === 'tudo', fx = kind === 'efeitos' || kind === 'tudo', cars = kind === 'carros' || kind === 'tudo';
+        // motor: acelera subindo as marchas, depois alivia (com estouros)
+        const ph = e % 3.2;
+        fake.rpm = motor ? (ph < 2.4 ? 6000 + ((ph * 3) % 1) * 6200 : 12000 - (ph - 2.4) * 7000) : 5000;
+        fake.gear = motor ? 2 + Math.floor(ph * 3) : 2;
+        fake.speed = 40 + e * 8;
+        fake.tires.forEach((t, i) => { t.surface = fx && e > 0.4 && e < 1.6 ? 'zebra' : 'asfalto'; t.slip = fx && e > 1.8 && e < 2.6 ? 1 : 0; t.lock = fx && e > 1.8 && e < 2.6 && i < 2; });
+        fake.brakeIn = fx && e > 1.7 && e < 2.8 ? 1 : 0;
+        sound.update(fake, motor ? (ph < 2.4 ? 1 : 0) : 0, false);
+        if (!motor) sound.engBus && sound.engBus.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.02);
+        // um carro passando da esquerda para a direita
+        if (cars) { const u = (e % 3.2) / 3.2; sound.othersUpdate([{ rpm: 11000, level: Math.max(0, 1 - Math.abs(u - 0.5) * 2.2), doppler: u < 0.5 ? 1.12 : 0.9, pan: u * 2 - 1 }]); }
+        else sound.othersUpdate([]);
+        requestAnimationFrame(tick);
+    };
+    tick();
+}
+
 // ── acerto do carro (por pista) ──
 function setupFor(id) { return { ...SETUP_DEFAULT, ...(settings.setups[id] || {}) }; }
 function renderSetup() {
@@ -705,6 +740,11 @@ function renderSettings() {
     mi.onchange = () => { settings.mirrors = mi.checked; saveSettings(settings); };
     const sh = $('optSombras'); sh.checked = !!settings.shadows;
     sh.onchange = () => { settings.shadows = sh.checked; renderer.shadowMap.enabled = sh.checked; world.sun.castShadow = sh.checked; scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); saveSettings(settings); };
+    document.querySelectorAll('[data-mix]').forEach((el) => {
+        el.value = settings.mix[el.dataset.mix];
+        el.oninput = () => { settings.mix[el.dataset.mix] = +el.value; sound.setMix(settings.mix); saveSettings(settings); };
+    });
+    document.querySelectorAll('[data-teste]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); previewSound(b.dataset.teste); }; });
     const vol = $('optVolume'); vol.value = settings.volume;
     vol.oninput = () => { settings.volume = +vol.value; sound.setVolume(settings.volume); saveSettings(settings); };
     // volante
@@ -999,6 +1039,7 @@ function frame(now) {
         }
     } else sound.othersUpdate([]);
     car.brakeIn = p.cmd ? p.cmd.brake || 0 : 0;
+    if (performance.now() < previewUntil) { renderer.render(scene, camera); return; }   // tocando o teste do mixer
     sound.update(car, st.screen === 'play' ? (race.phase === 'running' ? (p.cmd ? p.cmd.throttle || 0 : 0) : cmd.throttle) : 0, st.screen !== 'play');
     renderer.render(scene, camera);
 }

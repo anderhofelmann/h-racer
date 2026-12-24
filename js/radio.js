@@ -28,8 +28,8 @@ export class Radio {
     }
     get hasVoice() { return !!this.synth; }
     // key + cooldown evitam repetir a mesma mensagem; prio alta passa na frente
-    say(text, { key = text, cooldown = 0, prio = 1, when = null } = {}) {
-        if (!this.settings.radio) return;
+    say(text, { key = text, cooldown = 0, prio = 1, when = null, force = false } = {}) {
+        if (!this.settings.radio && !force) return;
         const now = performance.now() / 1000;
         if (cooldown && this.last[key] && now - this.last[key] < cooldown) return;
         this.last[key] = now;
@@ -47,18 +47,24 @@ export class Radio {
         const { text } = this.queue.shift();
         this.busy = true;
         this.sound.radioChirp(true);
+        this.sound.setDuck(true);
         this.onShow(text);
-        const done = () => { if (!this.busy) return; this.busy = false; this.sound.radioChirp(false); this.onShow(null); setTimeout(() => this.next(), 350); };
+        const t0 = performance.now(), minMs = 1200 + text.length * 55;   // tempo mínimo para ler a legenda
+        const done = () => {
+            if (!this.busy) return;
+            const left = minMs - (performance.now() - t0);
+            if (left > 50) { clearTimeout(this.holdT); this.holdT = setTimeout(done, left); return; }
+            this.busy = false; this.sound.radioChirp(false); this.sound.setDuck(false); this.onShow(null); setTimeout(() => this.next(), 350); };
         if (this.synth && this.settings.radioVoice !== false) {
             const u = new SpeechSynthesisUtterance(text);
             u.lang = 'pt-BR'; if (this.voice) u.voice = this.voice;
-            u.rate = 1.12; u.pitch = 0.92; u.volume = Math.min(1, (this.settings.volume ?? 0.7) * 1.3);
+            u.rate = 1.12; u.pitch = 0.92; u.volume = Math.max(0, Math.min(1, (this.settings.mix ? this.settings.mix.radio : 1) * Math.min(1, (this.settings.volume ?? 0.7) * 1.5)));
             u.onend = done; u.onerror = done;
             setTimeout(() => this.synth.speak(u), 160);
-            setTimeout(done, 1200 + text.length * 95);   // segurança: se a voz travar, segue a fila
+            setTimeout(() => { if (this.busy) { this.busy = false; this.sound.setDuck(false); this.onShow(null); this.next(); } }, 2500 + text.length * 110);   // segurança: se a voz travar, segue a fila
         } else setTimeout(done, 1500 + text.length * 60);
     }
-    stop() { this.queue = []; if (this.synth) this.synth.cancel(); if (this.busy) { this.busy = false; this.onShow(null); } }
+    stop() { this.queue = []; if (this.synth) this.synth.cancel(); if (this.busy) { this.busy = false; this.onShow(null); this.sound.setDuck(false); } }
 }
 
 // engenheiro: observa a corrida e decide o que falar
