@@ -1,17 +1,37 @@
 # H-Racer
 
 > [!WARNING]
-> **Versão alfa (0.1.0-alfa), etapa 1 de 3.** Dá para pilotar, treinar e bater recordes contra o carro fantasma. Corrida contra adversários e campeonato vêm nas próximas etapas.
+> **Versão alfa (0.1.0-alfa), etapa 2 de 3.** Três pistas, treino, contra o relógio com carro fantasma e corrida contra até 19 adversários. O campeonato vem na próxima etapa.
 
 **Simulador de corrida de fórmula no navegador, com física realista.** Carro, equipes, pilotos e circuitos são originais. Feito com [Three.js](https://threejs.org) e física escrita para o jogo, sem instalar nada: roda no Linux, no Windows e no Mac, no Firefox, Chrome ou Edge.
 
 Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
+| Largada | Circuito de rua |
+|---|---|
+| ![Grid de largada com as luzes](docs/largada.png) | ![Circuito de Rua do Porto](docs/porto.png) |
+
 | Câmera atrás | Cockpit |
 |---|---|
 | ![Câmera atrás do carro](docs/atras.png) | ![Câmera no cockpit](docs/cockpit.png) |
 
-## O que já tem (etapa 1)
+## O que já tem
+
+### Etapa 2: corrida
+
+- **Três pistas originais:**
+
+  | Pista | Extensão | Curvas | Estilo |
+  |---|---|---|---|
+  | Circuito Serra Alta | 4,7 km | 14 | rápida, com 20 m de desnível |
+  | Autódromo Vale Verde | 3,5 km | 13 | técnica, curvas lentas e subidas |
+  | Circuito de Rua do Porto | 3,4 km | 11 | rua estreita, muros colados na pista, prédios |
+- **Corrida contra até 19 adversários** de 10 equipes inventadas, cada piloto com o seu nível. Eles usam a mesma física do seu carro: seguem a linha ideal, ultrapassam pelo lado livre, se defendem, aproveitam o vácuo e voltam para a pista se rodarem.
+- **Largada parada** com as cinco luzes, **vácuo** (menos arrasto atrás de outro carro), **asa móvel** só até 1 segundo atrás de alguém (como nas corridas de verdade) e **batidas** entre carros.
+- **Preparação:** número de adversários (5, 11 ou 19), voltas (3, 5 ou 10), dificuldade (Fácil, Médio, Difícil) e posição no grid (Último, Meio ou Pole).
+- **Na tela:** sua posição, torre com os líderes e quem está perto de você, adversários no mapa, bandeira quadriculada e **resultado** com tempos e a volta mais rápida.
+
+### Etapa 1: pilotagem
 
 - **Física de verdade, a 240 passos por segundo:**
   - pneus com curva de aderência, limite combinado (frear ou acelerar tira aderência na curva), temperatura e desgaste;
@@ -21,7 +41,7 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
   - grama e zebras mudam a aderência e fazem o carro tremer; subidas e descidas mudam a aceleração.
 
   Números medidos nos testes automáticos: 0 a 100 km/h em 2,8 s, 0 a 200 em 5,1 s, máxima de 335 km/h (348 com asa móvel e vácuo), frenagem de 200 a 0 em 56 m, 5 g freando, 2,3 g em curva lenta e 4 g em curva rápida.
-- **Circuito Serra Alta:** 4,7 km, 14 curvas, 20 m de desnível, zebras, área de escape, barreiras, arquibancadas, boxes, pórtico de largada e placas de 150/100/50 m antes das freadas fortes.
+- **Pistas com tudo o que um autódromo tem:** zebras, área de escape, barreiras, arquibancadas, boxes, pórtico de largada e placas de 150/100/50 m antes das freadas fortes.
 - **Duas câmeras:** atrás do carro e no cockpit, com halo, retrovisores e o visor do volante (marcha, velocidade, diferença para a melhor volta).
 - **Treino livre** e **contra o relógio** com **carro fantasma** da sua melhor volta e **diferença ao vivo**. Volta inválida quando as quatro rodas saem da pista. Setores coloridos (roxo = melhor de todos, verde = perto, amarelo = mais lento).
 - **Ajudas** que dá para ligar uma a uma ou por nível (Iniciante, Intermediário, Simulador): ABS, controle de tração, linha ideal colorida na pista, câmbio automático, direção suavizada e freio automático nas curvas.
@@ -62,12 +82,12 @@ Depois abra `http://localhost:8000` no navegador. Abrir o `index.html` direto do
 ```bash
 node tests/physics_test.mjs
 node tests/track_test.mjs
+node tests/race_test.mjs
 ```
 
 ## Próximas etapas
 
-2. Mais dois circuitos (um técnico e um de rua), adversários com inteligência artificial e corrida completa com largada parada.
-3. Campeonato, volante com ajuste de rotação, toque na tela do celular, replay e acabamento.
+3. Campeonato (temporada nas três pistas, com pontos), volante com ajuste de rotação, toque na tela do celular, replay e acabamento do carro.
 
 ## Licença
 

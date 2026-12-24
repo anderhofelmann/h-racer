@@ -18,6 +18,31 @@ export const TRACKS = {
         ],
         drs: [[60, 820]],      // zonas de asa móvel (metros desde a largada)
         startOffset: -160,     // o carro começa antes da linha (volta lançada)
+        kind: 'autodromo',
+    },
+    'vale-verde': {
+        name: 'Autódromo Vale Verde',
+        width: 12,
+        points: [
+            [0, 0, 0], [380, 0, -1], [640, 10, -2], [720, 70, -2], [700, 160, -1], [600, 200, 1], [520, 170, 2],
+            [460, 230, 3], [480, 330, 5], [580, 380, 7], [700, 400, 9], [800, 470, 10], [790, 570, 9], [690, 610, 7],
+            [560, 590, 5], [420, 560, 4], [300, 610, 4], [180, 640, 5], [80, 590, 6], [40, 490, 5], [100, 400, 3],
+            [60, 320, 2], [-50, 300, 2], [-140, 240, 2], [-190, 150, 1], [-250, 70, 0], [-240, 0, 0], [-120, 0, 0],
+        ],
+        drs: [[40, 560]],
+        startOffset: -120,
+        kind: 'autodromo',
+    },
+    'porto': {
+        name: 'Circuito de Rua do Porto',
+        width: 11,
+        wallGap: 3.0,          // rua: muro logo depois da zebra
+        points: [
+            [0, 0, 0], [390, 0, 0], [728, 0, 0], [806, 26, 0], [832, 104, 0], [832, 312, 1], [806, 390, 2], [728, 416, 3], [572, 416, 4], [494, 442, 4], [468, 520, 4], [468, 676, 3], [442, 754, 2], [364, 780, 1], [156, 780, 1], [78, 754, 1], [52, 676, 1], [78, 598, 1], [52, 520, 1], [-26, 494, 1], [-104, 520, 1], [-169, 494, 0], [-195, 416, 0], [-195, 170, 0], [-225, 70, 0], [-220, 0, 0], [-110, 0, 0],
+        ],
+        drs: [[30, 700], [-700, -480]],
+        startOffset: -100,
+        kind: 'rua',
     },
 };
 
@@ -32,7 +57,8 @@ export class Track {
         this.id = id; this.def = def; this.name = def.name;
         this.width = def.width;
         this.kerb = 1.4;              // largura da zebra
-        this.wall = def.width / 2 + 14; // barreira a partir do centro
+        this.street = def.kind === 'rua';
+        this.wall = def.width / 2 + (def.wallGap ?? 14); // barreira (ou muro) a partir do centro
         this.build();
         this.computeRacingLine();
     }
@@ -95,7 +121,7 @@ export class Track {
         }
         // setores (terços) e zonas de asa móvel
         this.sectors = [0, Math.round(N / 3), Math.round(2 * N / 3)];
-        this.drsIdx = (this.def.drs || []).map(([a, b]) => [Math.round(a / STEP), Math.round(b / STEP)]);
+        this.drsIdx = (this.def.drs || []).map(([a, b]) => [Math.round(((a / STEP) % N + N) % N), Math.round(((b / STEP) % N + N) % N)]);
     }
 
     // normal à esquerda do sentido da pista (mão direita, y para cima)
@@ -132,10 +158,11 @@ export class Track {
         if (a <= half) return SURF.asphalt;
         if (a <= half + this.kerb) return this.hasKerb[i] ? SURF.kerb : SURF.asphalt;
         if (a <= half + this.kerb + 2.5 && this.hasKerb[i]) return SURF.runoff;     // faixa de asfalto de escape nas curvas
+        if (this.street) return SURF.runoff;
         return SURF.grass;
     }
 
-    inDrs(i) { return this.drsIdx.some(([a, b]) => i >= a && i <= b); }
+    inDrs(i) { return this.drsIdx.some(([a, b]) => (a <= b ? i >= a && i <= b : i >= a || i <= b)); }
 
     // inclinação na direção (dx, dz): subida em m/m
     slope(i, dirX, dirZ) {

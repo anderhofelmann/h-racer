@@ -127,8 +127,23 @@ export function createCar(opts = {}) {
         wheels.push({ pivot, spin });
     }
 
-    let spinAngle = 0;
+    // versão simples para carros distantes (poucas peças = mais quadros por segundo)
+    const low = new THREE.Group();
+    if (!ghost) {
+        const lb = new THREE.Mesh(taper(0.9, 0.5, 0.3, 0.25, 4.4), M.paint); lb.position.set(0, 0.38, 0.2); low.add(lb);
+        const lw = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.3, 0.3), M.accent); lw.position.set(0, 0.9, -2.35); low.add(lw);
+        const fw = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.4), M.carbon); fw.position.set(0, 0.12, 2.9); low.add(fw);
+        for (const [x, z, w] of defs) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR, s.wheelR, w, 10), M.tire); tw.rotation.z = Math.PI / 2; tw.position.set(x, s.wheelR, z); low.add(tw); }
+        low.visible = false;
+        root.add(low);
+    }
+    let spinAngle = 0, isLow = false;
     return {
+        setLow(on) {
+            if (on === isLow || ghost) return;
+            isLow = on; low.visible = on; body.visible = !on;
+            for (const w of wheels) w.pivot.visible = !on;
+        },
         root, body, helmet, wheels, wheelGroup, dispCanvas, dispTex,
         // copia o estado do carro físico para o desenho
         sync(car, y, dt) {

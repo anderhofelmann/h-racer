@@ -22,12 +22,12 @@
   <nav class="menu-lista">
     <button class="item" data-acao="treino"><span><b>Treino livre</b><small>Ande à vontade e conheça a pista</small></span></button>
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
-    <button class="item desligado" data-acao="corrida"><span><b>Corrida</b><small>Largada contra até 19 adversários</small></span><i>ETAPA 2</i></button>
+    <button class="item" data-acao="corrida"><span><b>Corrida</b><small>Largada parada contra até 19 adversários</small></span></button>
     <button class="item desligado" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span><i>ETAPA 3</i></button>
     <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
   </nav>
   <aside class="cartao pista">
-    <div class="linha"><span class="rotulo">PISTA</span><span class="azul">1 de 1 nesta etapa</span></div>
+    <div class="linha"><span class="rotulo">PISTA</span><span class="azul" id="pistaNum">1 de 3</span></div>
     <div class="titulo" id="pistaNome">Circuito Serra Alta</div>
     <svg id="pistaMapa" viewBox="0 0 300 170" role="img" aria-label="Desenho do circuito"></svg>
     <div class="numeros">
@@ -35,8 +35,33 @@
       <div><b id="pistaCurvas">–</b>curvas</div>
       <div><b id="pistaRecorde" class="azul">–</b>seu recorde</div>
     </div>
+    <div class="dois"><button data-pista="-1" aria-label="Pista anterior">Anterior</button><button data-pista="1" aria-label="Próxima pista">Próxima</button></div>
   </aside>
   <footer class="rodape">Teclado: setas ou W A S D · controle de videogame: conecte e aperte um botão</footer>
+</section>
+
+<!-- preparação da corrida -->
+<section id="prep" class="cheia escuro escondido" aria-label="Preparar a corrida">
+  <div class="cartao prep">
+    <h2>CORRIDA</h2>
+    <div class="cinza" id="prepPista">Circuito Serra Alta</div>
+    <div class="grupo"><span class="rotulo">ADVERSÁRIOS</span><div class="tres" data-opcao="opponents"><button data-v="5">5</button><button data-v="11">11</button><button data-v="19">19</button></div></div>
+    <div class="grupo"><span class="rotulo">VOLTAS</span><div class="tres" data-opcao="laps"><button data-v="3">3</button><button data-v="5">5</button><button data-v="10">10</button></div></div>
+    <div class="grupo"><span class="rotulo">DIFICULDADE</span><div class="tres" data-opcao="difficulty"><button data-v="facil">Fácil</button><button data-v="medio">Médio</button><button data-v="dificil">Difícil</button></div></div>
+    <div class="grupo"><span class="rotulo">SUA POSIÇÃO NO GRID</span><div class="tres" data-opcao="grid"><button data-v="ultimo">Último</button><button data-v="meio">Meio</button><button data-v="pole">Pole</button></div></div>
+    <button class="principal" data-acao="largar">Ir para o grid</button>
+    <button data-acao="voltar-menu">Voltar</button>
+  </div>
+</section>
+
+<!-- resultado -->
+<section id="resultado" class="cheia escuro escondido" aria-label="Resultado da corrida">
+  <div class="cartao resultado">
+    <h2 id="resTitulo">RESULTADO</h2>
+    <div class="cinza" id="resSub"></div>
+    <div class="dois"><button class="principal" data-acao="correr-de-novo">Correr de novo</button><button data-acao="sair">Voltar ao menu</button></div>
+    <div class="tabela-res" id="resTabela"></div>
+  </div>
 </section>
 
 <!-- ajustes -->
@@ -80,6 +105,8 @@
     <div class="linha cinza"><span>Melhor <b id="hMelhor">–</b></span><span>Última <b id="hUltima">–</b></span></div>
     <div id="hInvalida" class="aviso escondido">VOLTA INVÁLIDA</div>
   </div>
+  <div class="caixa torre escondido" id="hTorre"></div>
+  <div class="largada escondido" id="hLargada"><span></span><span></span><span></span><span></span><span></span></div>
   <div class="caixa delta escondido" id="hDeltaCaixa"><div class="rotulo">VS. MELHOR VOLTA</div><div id="hDelta">–</div></div>
   <div class="caixa mapa"><svg id="hMapa" viewBox="0 0 300 170" aria-label="Mapa da pista"></svg></div>
   <div class="ajudas" id="hAjudas"></div>

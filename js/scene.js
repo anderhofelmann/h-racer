@@ -103,34 +103,38 @@ export function buildWorld(track, renderer, settings) {
     }
     // grama dos dois lados, descendo até o chão
     const baseY = Math.min(...track.y) - 1.5;
-    const grassTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, '#4E7A3A', 0.12, 12000));
+    const street = track.street;
+    const grassTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#8A8D92' : '#4E7A3A', 0.12, 12000));
     grassTex.repeat.set(6, 1);
     const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 });
     for (const s of [1, -1]) {
-        const g = new THREE.Mesh(ribbon(track, s * (half - 0.05), s * (half + 70), { yA: 0.0, yB: (i) => (baseY - track.y[i]) * 0.7, vScale: 20, uWidth: 8 }), grassMat);
+        const g = new THREE.Mesh(ribbon(track, s * (half - 0.05), s * (half + 70), { yA: 0.0, yB: street ? 0 : (i) => (baseY - track.y[i]) * 0.7, vScale: 20, uWidth: 8 }), grassMat);
         g.receiveShadow = true; scene.add(g);
     }
-    const groundTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, '#48703A', 0.2, 12000));
+    const groundTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#6F7277' : '#48703A', 0.2, 12000));
     groundTex.repeat.set(400, 400);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(track.x.reduce((a, b) => a + b) / track.n, baseY - 0.4, track.z.reduce((a, b) => a + b) / track.n);
     ground.receiveShadow = true; scene.add(ground);
     // barreiras de pneus com faixas
-    const wallTex = canvasTex(128, 32, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#E8E8E8' : '#1F57C2'; x.fillRect(i * 16, 0, 16, h); } x.fillStyle = '#16181c'; x.fillRect(0, h * 0.62, w, h * 0.38); });
+    const ads = ['PNEUS ROCHA', 'CAFÉ TROPEIRO', 'H-RACER', 'BANCO SOL', 'OLEO VALE'];
+    const wallTex = street
+        ? canvasTex(512, 64, (x, w, h) => { x.fillStyle = '#C9CCD1'; x.fillRect(0, 0, w, h); const a = ads[Math.floor(Math.random() * ads.length)]; x.fillStyle = '#1F57C2'; x.fillRect(0, 10, w, 34); x.fillStyle = '#fff'; x.font = 'italic 800 26px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.fillText(a + '   ·   ' + a, w / 2, 37); x.fillStyle = '#9A9DA3'; x.fillRect(0, h - 8, w, 8); })
+        : canvasTex(128, 32, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#E8E8E8' : '#1F57C2'; x.fillRect(i * 16, 0, 16, h); } x.fillStyle = '#16181c'; x.fillRect(0, h * 0.62, w, h * 0.38); });
     const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, side: THREE.DoubleSide });
     for (const s of [1, -1]) {
         const N = track.n, pos = [], uv = [], idx = [];
         for (let k = 0; k <= N; k++) {
             const i = k % N, x = track.x[i] + track.leftX(i) * s * track.wall, z = track.z[i] + track.leftZ(i) * s * track.wall, y = track.y[i];
-            pos.push(x, y - 0.3, z, x, y + 1.0, z);
-            uv.push(k * STEP / 6, 0, k * STEP / 6, 1);
+            pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
+            uv.push(k * STEP / (street ? 24 : 6), 0, k * STEP / (street ? 24 : 6), 1);
             if (k > 0) { const q = k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(idx); g.computeVertexNormals();
-        const w = new THREE.Mesh(g, wallMat); w.castShadow = true; w.receiveShadow = true; scene.add(w);
+        const w = new THREE.Mesh(g, wallMat); w.castShadow = false; w.receiveShadow = true; scene.add(w); // sombra da parede de dois lados fazia riscos na grama
     }
     // linha de largada (xadrez) e grid
     const checker = canvasTex(64, 16, (x, w, h) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; x.fillRect(i * 4, j * 4, 4, 4); } }, false);
@@ -150,7 +154,7 @@ export function buildWorld(track, renderer, settings) {
     for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), dark); p.position.set(s * (half + 2), 3.5, 0); p.castShadow = true; gantry.add(p); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(track.width + 5, 1.2, 0.6), dark); beam.position.y = 7; beam.castShadow = true; gantry.add(beam);
     for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), new THREE.MeshBasicMaterial({ color: 0x3a0d0d })); l.position.set(-2 + k, 7, -0.31); l.rotation.y = Math.PI; gantry.add(l); }
-    const brand = canvasTex(512, 64, (x, w, h) => { x.fillStyle = '#FF6A2B'; x.fillRect(0, 0, w, h); x.fillStyle = '#0D1016'; x.font = 'italic 800 46px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('H-RACER · SERRA ALTA', w / 2, h / 2 + 2); }, false);
+    const brand = canvasTex(512, 64, (x, w, h) => { x.fillStyle = '#FF6A2B'; x.fillRect(0, 0, w, h); x.fillStyle = '#0D1016'; x.font = 'italic 800 46px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('H-RACER · ' + track.name.replace(/^(Circuito|Autódromo)( de Rua)?( do| de)? /, '').toUpperCase(), w / 2, h / 2 + 2); }, false);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(track.width + 4, 0.9), new THREE.MeshBasicMaterial({ map: brand })); sign.position.set(0, 7, 0.31); gantry.add(sign);
     const sign2 = sign.clone(); sign2.position.z = -0.31; sign2.rotation.y = Math.PI; gantry.add(sign2);
     gantry.position.set(track.x[0], track.y[0], track.z[0]); gantry.rotation.y = track.heading[0]; scene.add(gantry);
@@ -159,10 +163,10 @@ export function buildWorld(track, renderer, settings) {
     crowd.repeat.set(6, 1);
     const standMat = new THREE.MeshStandardMaterial({ map: crowd, roughness: 0.9 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.5 });
-    for (const [from, to, side, kind] of [[30, 330, 1, 'stand'], [-150, 10, 1, 'stand'], [40, 300, -1, 'pits']]) {
+    for (const [from, to, side, kind] of (street ? [[40, 260, 1, 'stand'], [40, 260, -1, 'pits']] : [[30, 330, 1, 'stand'], [-150, 10, 1, 'stand'], [40, 300, -1, 'pits']])) {
         const i0 = Math.round(from / STEP + track.n) % track.n, i1 = Math.round(to / STEP + track.n) % track.n;
         const mid = Math.round((from + to) / 2 / STEP + track.n) % track.n, len = to - from;
-        const off = track.wall + (kind === 'stand' ? 9 : 14);
+        const off = track.wall + (kind === 'stand' ? 9 : 14) + (street ? 4 : 0);
         const g = new THREE.Group();
         if (kind === 'stand') {
             for (let t = 0; t < 5; t++) { const step = new THREE.Mesh(new THREE.BoxGeometry(len, 1.2, 2.4), standMat); step.position.set(0, 0.6 + t * 1.2, t * 2.2); step.castShadow = true; step.receiveShadow = true; g.add(step); }
@@ -202,6 +206,32 @@ export function buildWorld(track, renderer, settings) {
         track.brakeBoards.push(j);
     }
     // árvores (instanciadas) fora da área da pista
+    if (street) {
+        const bGeo = new THREE.BoxGeometry(1, 1, 1);
+        const winTex = canvasTex(64, 128, (x, w, h) => { x.fillStyle = '#d9d4c8'; x.fillRect(0, 0, w, h); for (let r = 0; r < 16; r++) for (let c = 0; c < 4; c++) { x.fillStyle = Math.random() < 0.3 ? '#f3e2a6' : '#3a4656'; x.fillRect(4 + c * 15, 4 + r * 8, 10, 5); } });
+        const bMat = new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.8 });
+        const blds = new THREE.InstancedMesh(bGeo, bMat, 500);
+        blds.castShadow = true; blds.receiveShadow = true;
+        const m4b = new THREE.Matrix4(), qb = new THREE.Quaternion(), col = new THREE.Color();
+        let nb = 0;
+        for (let i = 0; i < track.n && nb < 500; i += 9) {
+            for (const s of [1, -1]) {
+                const d = track.wall + 8 + Math.random() * 6, w = 14 + Math.random() * 16, hgt = 9 + Math.random() * 34;
+                const x = track.x[i] + track.leftX(i) * s * (d + w / 2), z = track.z[i] + track.leftZ(i) * s * (d + w / 2);
+                // não deixa prédio em cima de outro trecho da pista
+                let ok = true;
+                for (let j = 0; j < track.n; j += 4) if ((track.x[j] - x) ** 2 + (track.z[j] - z) ** 2 < (track.wall + w * 0.75) ** 2) { ok = false; break; }
+                if (!ok) continue;
+                qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), track.heading[i]);
+                m4b.compose(new THREE.Vector3(x, track.y[i] + hgt / 2, z), qb, new THREE.Vector3(w, hgt, 12 + Math.random() * 8));
+                blds.setMatrixAt(nb, m4b);
+                blds.setColorAt(nb, col.setHSL(0.08 + Math.random() * 0.06, 0.15, 0.55 + Math.random() * 0.3));
+                nb++;
+            }
+        }
+        blds.count = nb;
+        scene.add(blds);
+    }
     const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 3, 6), crownGeo = new THREE.ConeGeometry(2.6, 7, 7);
     const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 }), 900);
     const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1 }), 900);
@@ -210,7 +240,7 @@ export function buildWorld(track, renderer, settings) {
     for (let i = 0; i < track.n; i++) { minX = Math.min(minX, track.x[i]); maxX = Math.max(maxX, track.x[i]); minZ = Math.min(minZ, track.z[i]); maxZ = Math.max(maxZ, track.z[i]); }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3();
     let count = 0, tries = 0;
-    while (count < 900 && tries < 20000) {
+    while (!street && count < 900 && tries < 20000) {
         tries++;
         const x = minX - 400 + Math.random() * (maxX - minX + 800), z = minZ - 400 + Math.random() * (maxZ - minZ + 800);
         let near = 1e9, ni = 0;

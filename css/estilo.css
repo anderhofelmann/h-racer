@@ -108,6 +108,31 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 #hud.cockpit .velo, #hud.cockpit .pneus, #hud.cockpit .mapa { display: none; }
 #hud.limpo > *:not(.toast) { display: none; }
 
+/* corrida */
+.prep, .resultado { width: 460px; max-height: 92vh; overflow: auto; }
+.resultado { width: 640px; }
+.prep h2, .resultado h2 { margin: 0; font: italic 800 40px 'Barlow Condensed', sans-serif; }
+.prep .grupo { display: flex; flex-direction: column; gap: 8px; }
+.prep .tres button { text-align: center; }
+.prep > button, .resultado .dois button { height: 48px; border-radius: 10px; border: 1px solid var(--line); background: #0F131A; font-size: 15px; font-weight: 600; }
+.prep > button.principal, .resultado button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
+.pista .dois button { text-align: center; }
+.tabela-res { display: flex; flex-direction: column; font-size: 13.5px; }
+.tabela-res div { display: grid; grid-template-columns: 40px 1.6fr 1.2fr 1fr 0.9fr; gap: 8px; padding: 7px 4px; border-top: 1px solid #222937; align-items: center; }
+.tabela-res div:first-child { border-top: 0; font-size: 11px; letter-spacing: 1.2px; color: var(--muted); font-weight: 700; }
+.tabela-res .voce { background: #2A1A12; border-radius: 8px; }
+.tabela-res i { display: inline-block; width: 4px; height: 14px; border-radius: 2px; margin-right: 8px; vertical-align: -2px; }
+.torre { left: 24px; top: 238px; width: 220px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.torre div { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; padding: 3px 4px; border-radius: 6px; }
+.torre div.voce { background: rgba(255, 106, 43, 0.25); }
+.torre b { font: 700 15px 'Barlow Condensed'; text-align: right; }
+.torre span:last-child { color: var(--muted); font-size: 12px; }
+.torre i { display: inline-block; width: 4px; height: 13px; border-radius: 2px; margin-right: 7px; vertical-align: -2px; }
+.largada { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); display: flex; gap: 14px; background: rgba(10, 13, 18, 0.85); padding: 14px 18px; border-radius: 14px; }
+.largada span { width: 44px; height: 44px; border-radius: 50%; background: #2a0f0f; border: 3px solid #111; }
+.largada span.on { background: #FF2E2E; box-shadow: 0 0 18px #FF2E2E; }
+.largada.vai span { background: #23D160; box-shadow: 0 0 18px #23D160; }
+
 @media (max-width: 900px) {
   #menu { grid-template-columns: 1fr; padding: 24px; overflow: auto; }
   .pista { grid-column: 1; grid-row: auto; }

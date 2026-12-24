@@ -66,6 +66,13 @@ export class Sound {
         this.rumble.g.gain.setTargetAtTime(Math.min(0.6, bumpy * 0.12) * Math.min(1, v / 6), t, 0.03);
     }
 
+    beep(freq, dur) {
+        if (!this.ctx) return;
+        const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.25, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+        o.connect(g).connect(this.master); o.start(); o.stop(c.currentTime + dur + 0.02);
+    }
     click() {
         if (!this.ctx) return;
         const c = this.ctx, o = c.createOscillator(), g = c.createGain();

@@ -1,0 +1,201 @@
+// H-Racer — sessão: um ou vários carros na pista, voltas, setores, largada,
+// vácuo, asa móvel, batidas, posições e bandeirada. Sem gráficos (testável no Node).
+// Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
+import { Car, DT } from './physics.js';
+import { STEP } from './track.js';
+import { AIDriver, DRIVERS, TEAMS, collideCars } from './ai.js';
+
+// sozinho na pista, o piloto automático segue a linha ideal pura
+const race1 = (r) => r.mode !== 'corrida';
+
+export class Race {
+    // opts: { mode: 'treino'|'relogio'|'corrida', laps, opponents, difficulty, grid: 'ultimo'|'meio'|'pole', assists, autopilot }
+    constructor(track, opts) {
+        this.track = track; this.opts = opts;
+        this.mode = opts.mode;
+        this.time = 0;            // relógio da sessão (na corrida, conta da largada)
+        this.events = [];         // {type, entity, ...} para a tela
+        this.entities = [];
+        this.checkered = false;
+        const race = this.mode === 'corrida';
+        const n = race ? 1 + Math.max(0, Math.min(19, opts.opponents ?? 11)) : 1;
+        // ordem do grid: adversários pelo nível; você no lugar escolhido
+        const ais = race ? DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n - 1) : [];
+        const grid = ais.slice();
+        const pos = opts.grid === 'pole' ? 0 : opts.grid === 'meio' ? Math.floor(n / 2) : n - 1;
+        const me = { name: 'Você', short: 'VOC', team: 0, number: 7, skill: 1 };
+        grid.splice(pos, 0, me);
+        grid.forEach((driver, k) => {
+            const car = new Car({ fuel: race ? 30 : 40, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
+            const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
+                splits: [], invalid: false, finished: false, finishTime: null, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
+            this.entities.push(e);
+            if (race) this.placeOnGrid(e, k); else this.placeAt(e, track.def.startOffset, 0);
+            if (!e.isPlayer) e.ai = new AIDriver(e, track, opts.difficulty);
+            else if (opts.autopilot) { e.ai = new AIDriver(e, track, 'dificil'); e.ai.pace = 0.97; e.ai.reaction = 0.15; } // piloto automático (testes)
+        });
+        this.player = this.entities.find((e) => e.isPlayer);
+        // largada: luzes acendem uma a uma; na corrida os carros esperam parados
+        this.phase = race ? 'grid' : 'running';
+        this.lights = 0;
+        this.lightsT = 0;
+        this.holdT = 0.5 + Math.random() * 1.0;
+    }
+
+    placeAt(e, meters, lat) {
+        const tr = this.track, i = Math.round(((meters / STEP) % tr.n + tr.n) % tr.n);
+        e.car.reset(tr.x[i] + tr.leftX(i) * lat, tr.z[i] + tr.leftZ(i) * lat, tr.heading[i]);
+        e.idx = i; e.s = i * STEP; e.lat = lat;
+        e.progress = (e.lap - 1) * tr.length + e.s;
+    }
+    placeOnGrid(e, k) {
+        this.placeAt(e, -(7 + k * 8), (k % 2 === 0 ? 1 : -1) * 2.6);
+        e.progress = -(7 + k * 8);
+    }
+    // volta para a pista (tecla R ou carro preso)
+    recover(e) {
+        const tr = this.track, i = e.idx;
+        e.car.reset(tr.x[i] + tr.leftX(i) * tr.lineOff[i], tr.z[i] + tr.leftZ(i) * tr.lineOff[i], tr.heading[i]);
+        e.lat = tr.lineOff[i];
+        if (e.lap > 0) e.invalid = true;
+        e.stuckT = 0;
+    }
+
+    standings() {
+        const L = this.track.length;
+        return this.entities.slice().sort((a, b) => {
+            if (a.finished && b.finished) return a.finishTime - b.finishTime;
+            if (a.finished !== b.finished) return a.finished ? -1 : 1;
+            return b.progress - a.progress;
+        }).map((e, i, arr) => { e.pos = i + 1; e.gapAhead = i ? (arr[i - 1].progress - e.progress) / Math.max(15, e.car.speed) : 0; void L; return e; });
+    }
+
+    // um passo de 1/240 s para todos
+    step(playerCmd) {
+        const tr = this.track, L = tr.length;
+        if (this.phase === 'grid' || this.phase === 'lights') {
+            // carros parados no grid; o motor de quem acelera sobe de giro
+            this.lightsT += DT;
+            if (this.phase === 'grid' && this.lightsT > 1.2) { this.phase = 'lights'; this.lightsT = 0; this.lights = 1; this.events.push({ type: 'luz', n: 1 }); }
+            else if (this.phase === 'lights') {
+                if (this.lights < 5 && this.lightsT > 1) { this.lights++; this.lightsT = 0; this.events.push({ type: 'luz', n: this.lights }); }
+                else if (this.lights === 5 && this.lightsT > this.holdT) {
+                    this.phase = 'running'; this.lights = 0; this.time = 0; this.events.push({ type: 'largada' });
+                    for (const e of this.entities) e.reactT = e.ai ? e.ai.reaction : 0;
+                }
+            }
+            const p = this.player.car;
+            p.rpm += ((4000 + 8000 * (playerCmd.throttle || 0)) - p.rpm) * Math.min(1, DT * 8);
+            return;
+        }
+        this.time += DT;
+        const ents = this.entities;
+        // ordem atual (para vácuo e asa móvel)
+        for (const e of ents) {
+            let cmd;
+            if (e.isPlayer && !this.opts.autopilot) cmd = playerCmd;
+            else if (e.isPlayer && race1(this)) cmd = this.autopilot(e);
+            else if (e.isPlayer && e.reactT > 0) { e.reactT -= DT; cmd = { brake: 1 }; }
+            else if (e.isPlayer) cmd = e.ai.control(ents, DT, this.time);
+            else {
+                if (e.reactT > 0) { e.reactT -= DT; cmd = { brake: 1 }; }
+                else cmd = e.ai.control(ents, DT, this.time);
+            }
+            if (e.finished && !e.isPlayer) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.5) }; // volta de desaceleração
+            // vácuo e asa móvel: carro logo à frente
+            let draft = 0, gapT = 99;
+            for (const o of ents) {
+                if (o === e) continue;
+                let ds = o.s - e.s;
+                if (ds < -L / 2) ds += L; else if (ds > L / 2) ds -= L;
+                if (ds > 3 && ds < 45 && Math.abs(o.lat - e.lat) < 1.8) draft = Math.max(draft, (1 - ds / 45) * 0.85);
+                if (ds > 0) gapT = Math.min(gapT, ds / Math.max(10, e.car.speed));
+            }
+            const [fx, fz] = e.car.forward();
+            const env = {
+                surface: (x, z) => { const n = tr.nearest(x, z, e.idx); return tr.surface(n.i, n.lat); },
+                slope: tr.slope(e.idx, fx, fz),
+                drsZone: tr.inDrs(e.idx) && (this.mode !== 'corrida' || (e.drsOk && e.lap >= 2)),
+                draft,
+            };
+            // na corrida, a asa móvel só vale até 1 s atrás de outro carro (medido ao entrar na zona)
+            if (!tr.inDrs(e.idx)) e.drsOk = this.mode !== 'corrida' || gapT < 1.0;
+            e.prev = { x: e.car.x, z: e.car.z, yaw: e.car.yaw };
+            e.car.step(cmd, env);
+            e.cmd = cmd;
+        }
+        // batidas entre carros
+        for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
+            collideCars(ents[a].car, ents[b].car, (v) => { if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+        // posição na pista, muro, voltas
+        for (const e of ents) this.track1(e);
+    }
+
+    track1(e) {
+        const tr = this.track, L = tr.length, car = e.car;
+        const prevS = e.s;
+        const n = tr.nearest(car.x, car.z, e.idx);
+        e.idx = n.i; e.s = n.s; e.lat = n.lat;
+        // muro / barreira
+        const lim = tr.wall - 1.1;
+        if (Math.abs(n.lat) > lim) {
+            const side = Math.sign(n.lat), nx = tr.leftX(n.i) * side, nz = tr.leftZ(n.i) * side, push = Math.abs(n.lat) - lim;
+            car.x -= nx * push; car.z -= nz * push;
+            const [wx, wz] = car.worldVel(), vn = wx * nx + wz * nz;
+            if (vn > 0) {
+                car.setWorldVel((wx - vn * nx) * 0.8 - nx * vn * 0.25, (wz - vn * nz) * 0.8 - nz * vn * 0.25);
+                car.r *= 0.4;
+                if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
+            }
+        }
+        // linha de chegada (instante exato do cruzamento)
+        if (prevS > L - 120 && e.s < 120 && car.vx > 0) {
+            const frac = (L - prevS) / Math.max(1e-6, e.s + L - prevS);
+            this.crossLine(e, this.time - DT + DT * frac);
+        } else if (prevS < 120 && e.s > L - 120 && e.lap > 0) { e.lap--; e.invalid = true; } // voltou para trás da linha
+        e.progress = (e.lap - 1) * L + e.s;
+        if (e.lap > 0 && !e.finished) {
+            const t = this.time - e.lapStart;
+            for (let k = 1; k <= 2; k++) {
+                const sk = tr.sectors[k] * STEP;
+                if (e.splits[k - 1] == null && e.s >= sk && e.s < sk + 300) e.splits[k - 1] = k === 1 ? t : t - e.splits[0];
+            }
+            if (car.tires.every((x) => x.surface === 'grama')) e.invalid = true;
+        }
+        // adversário preso (rodou, parou no muro): volta para a pista
+        if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished) {
+            const stuck = car.speed < 2.5 || Math.abs(n.lat) > tr.width / 2 + 6 || Math.abs(Math.atan2(car.vy, Math.abs(car.vx))) > 1.2;
+            e.stuckT = stuck ? e.stuckT + DT : Math.max(0, e.stuckT - DT * 2);
+            if (e.stuckT > 2.5) this.recover(e);
+        }
+    }
+
+    crossLine(e, tc) {
+        if (e.lap > 0 && !e.finished) {
+            const time = tc - e.lapStart;
+            const splits = e.splits.slice();
+            splits[2] = time - (splits[1] ?? time);
+            const valid = !e.invalid && splits[0] != null && splits[1] != null;
+            e.lastLap = time;
+            if (valid && (e.bestLap == null || time < e.bestLap)) e.bestLap = time;
+            this.events.push({ type: 'volta', entity: e, time, valid, splits });
+        }
+        e.lap++;
+        e.lapStart = tc; e.splits = []; e.invalid = false;
+        if (this.mode === 'corrida' && !e.finished && (e.lap > this.opts.laps || (this.checkered && e.lap > 1))) {
+            e.finished = true; e.finishTime = tc;
+            if (!this.checkered) { this.checkered = true; this.events.push({ type: 'bandeirada', entity: e }); }
+            this.events.push({ type: 'chegada', entity: e });
+        }
+    }
+
+    autopilot(e) {
+        const tr = this.track, car = e.car, v = car.speed, i = e.idx;
+        const la = Math.round((7 + v * 0.42) / STEP), j = (i + la) % tr.n;
+        const [fx, fz] = car.forward(), [lx, lz] = car.left();
+        const dx = tr.lineX[j] - car.x, dz = tr.lineZ[j] - car.z;
+        const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
+        const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * 0.12) + k) % tr.n])) * 0.97;
+        return { steer: Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
+    }
+}
