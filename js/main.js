@@ -1070,8 +1070,8 @@ function frame(now) {
     const car = p.car;
     const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'zebra' ? 0.5 : 0), 0);
     const y = track.y[p.idx] + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
-    playerModel.setDamage(car.dmg);
-    for (const { entity: e, model } of aiModels) model.setDamage(e.car.dmg);
+    playerModel.setDamage(car.dmg); playerModel.setCompound(car.compound);
+    for (const { entity: e, model } of aiModels) { model.setDamage(e.car.dmg); model.setCompound(e.car.compound); }
     playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
     pitVisual(p, playerModel);
     // adversários (versão simples quando longe)

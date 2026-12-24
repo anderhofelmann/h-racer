@@ -3,7 +3,7 @@
 //
 // Eixos do carro: +z para a frente, +x para a esquerda, +y para cima; origem no centro de massa.
 import * as THREE from './vendor/three.module.min.js';
-import { SPEC } from './physics.js';
+import { SPEC, COMPOUNDS } from './physics.js';
 
 // caixa afinada: largura/altura atrás (z-) e na frente (z+)
 function taper(wB, hB, wF, hF, len, dropF = 0) {
@@ -341,6 +341,7 @@ export function createCar(opts = {}) {
         body.add(w); RW(w, 'flap');
     }
     // número do carro: em cima do bico, nas laterais (tampa do motor ou barbatana) e nas placas da asa traseira
+    const compoundMat = new THREE.MeshStandardMaterial({ color: COMPOUNDS[opts.compound || 'medio'].color, roughness: 0.5 });
     const numMat = new THREE.MeshStandardMaterial({ map: numberPlate(opts.number ?? 7, '#' + accentC.getHexString() === '#ffffff' ? '#15181D' : '#15181D'), transparent: true, opacity: ghost ? 0.3 : 1, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
     const plate = (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), numMat);
     const nose = plate(0.27, 0.215);
@@ -373,11 +374,16 @@ export function createCar(opts = {}) {
         const pivot = new THREE.Group(); pivot.position.set(x, s.wheelR * 0.965 + 0.012, z); pivot.scale.y = 0.965; root.add(pivot);
         const spin = new THREE.Group(); pivot.add(spin);
         const tire = new THREE.Mesh(tireGeometry(s.wheelR, w), M.tire);
+        // faixa na lateral do pneu, na cor do composto (macio vermelho, médio amarelo, duro branco, chuva azul)
+        if (!ghost) for (const side of [1, -1]) {
+            const band = new THREE.Mesh(new THREE.TorusGeometry(s.wheelR * 0.9, 0.014, 6, 40), compoundMat);
+            band.rotation.y = Math.PI / 2; band.position.x = side * (w / 2 + 0.002); spin.add(band);
+        }
         tire.rotation.z = Math.PI / 2; tire.castShadow = !ghost; spin.add(tire);
         const rim = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * (modern ? 0.74 : 0.62), s.wheelR * (modern ? 0.74 : 0.62), w + 0.01, 18), M.rim);
         rim.rotation.z = Math.PI / 2; spin.add(rim);
         if (modern && !ghost) {
-            // calota de carbono com um anel na cor da equipe (rodas grandes, pneu de perfil baixo)
+            // calota de carbono com um anel fino na cor da equipe (rodas grandes, pneu de perfil baixo)
             for (const side of [1, -1]) {
                 const cover = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * 0.72, s.wheelR * 0.72, 0.012, 24), M.carbon);
                 cover.rotation.z = Math.PI / 2; cover.position.x = side * (w / 2 + 0.008); spin.add(cover);
@@ -481,6 +487,7 @@ export function createCar(opts = {}) {
             }
             pillar.castShadow = halo.castShadow = true;
         },
+        setCompound(c) { if (COMPOUNDS[c]) compoundMat.color.set(COMPOUNDS[c].color); },
         get lowOn() { return isLow; },
         setLow(on) {
             if (on === isLow || ghost) return;
