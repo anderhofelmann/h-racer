@@ -111,20 +111,12 @@ export function buildWorld(track, renderer, settings) {
         // asfalto de escape logo depois da zebra
         scene.add(new THREE.Mesh(ribbon(track, s * (half + track.kerb), s * (half + track.kerb + 2.5), { filter: (i) => track.hasKerb[i], yA: 0.025, yB: 0.02 }), new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.95 })));
     }
-    // grama dos dois lados, descendo até o chão
-    const baseY = Math.min(...track.y) - 1.5;
+    // chão plano e único em volta de tudo (as faixas de grama inclinadas se dobravam nas curvas)
     const street = track.street;
-    const grassTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#8A8D92' : '#4E7A3A', 0.12, 12000));
-    grassTex.repeat.set(6, 1);
-    const grassMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 });
-    for (const s of [1, -1]) {
-        const g = new THREE.Mesh(ribbon(track, s * (half - 0.05), s * (half + 70), { yA: 0.0, yB: street ? 0 : (i) => (baseY - track.y[i]) * 0.7, vScale: 20, uWidth: 8 }), grassMat);
-        g.receiveShadow = true; scene.add(g);
-    }
-    const groundTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#6F7277' : '#48703A', 0.2, 12000));
-    groundTex.repeat.set(400, 400);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(track.x.reduce((a, b) => a + b) / track.n, baseY - 0.4, track.z.reduce((a, b) => a + b) / track.n);
+    const groundTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#7A7D82' : '#4E7A3A', 0.12, 12000));
+    groundTex.repeat.set(450, 450);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(track.x.reduce((a, b) => a + b) / track.n, -0.03, track.z.reduce((a, b) => a + b) / track.n);
     ground.receiveShadow = true; scene.add(ground);
     // barreiras de pneus com faixas
     const ads = ['PNEUS ROCHA', 'CAFÉ TROPEIRO', 'H-RACER', 'BANCO SOL', 'OLEO VALE'];
@@ -135,7 +127,7 @@ export function buildWorld(track, renderer, settings) {
     for (const s of [1, -1]) {
         const N = track.n, pos = [], uv = [], idx = [];
         for (let k = 0; k <= N; k++) {
-            const i = k % N, x = track.x[i] + track.leftX(i) * s * track.wall, z = track.z[i] + track.leftZ(i) * s * track.wall, y = track.y[i];
+            const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.y[i];
             pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
             uv.push(k * STEP / (street ? 24 : 6), 0, k * STEP / (street ? 24 : 6), 1);
             if (k > 0) { const q = k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
@@ -242,28 +234,6 @@ export function buildWorld(track, renderer, settings) {
         blds.count = nb;
         scene.add(blds);
     }
-    const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 3, 6), crownGeo = new THREE.ConeGeometry(2.6, 7, 7);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 }), 900);
-    const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0x2f5a2c, roughness: 1 }), 900);
-    crowns.castShadow = true;
-    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-    for (let i = 0; i < track.n; i++) { minX = Math.min(minX, track.x[i]); maxX = Math.max(maxX, track.x[i]); minZ = Math.min(minZ, track.z[i]); maxZ = Math.max(maxZ, track.z[i]); }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3();
-    let count = 0, tries = 0;
-    while (!street && count < 900 && tries < 20000) {
-        tries++;
-        const x = minX - 400 + Math.random() * (maxX - minX + 800), z = minZ - 400 + Math.random() * (maxZ - minZ + 800);
-        let near = 1e9, ni = 0;
-        for (let i = 0; i < track.n; i += 6) { const d = (track.x[i] - x) ** 2 + (track.z[i] - z) ** 2; if (d < near) { near = d; ni = i; } }
-        if (Math.sqrt(near) < track.wall + 14) continue;
-        const k = 0.7 + Math.random() * 0.8, y = Math.sqrt(near) < track.wall + 70 ? track.y[ni] - 0.5 : baseY;
-        sc3.set(k, k, k);
-        m4.compose(new THREE.Vector3(x, y + 1.5 * k, z), q, sc3); trunks.setMatrixAt(count, m4);
-        m4.compose(new THREE.Vector3(x, y + 6 * k, z), q, sc3); crowns.setMatrixAt(count, m4);
-        count++;
-    }
-    trunks.count = crowns.count = count;
-    scene.add(trunks, crowns);
     // linha ideal (ajuda): verde onde acelera, vermelha onde freia
     const lineGeo = (() => {
         const N = track.n, pos = [], col = [], idx = [];

@@ -60,8 +60,33 @@ export class Track {
         this.street = def.kind === 'rua';
         this.wall = def.width / 2 + (def.wallGap ?? 14); // barreira (ou muro) a partir do centro
         this.build();
+        this.computeWalls();
         this.computeRacingLine();
     }
+
+    // Barreira de cada lado. Do lado de dentro de uma curva fechada ela chega mais perto da pista
+    // (no máximo 80% do raio), senão a linha da barreira se dobra sobre si mesma.
+    computeWalls() {
+        const N = this.n, half = this.width / 2, minD = Math.min(this.wall, half + this.kerb + 3.5);   // nunca mais longe que o muro original
+        const raw = [new Float64Array(N), new Float64Array(N)];   // [esquerda, direita]
+        for (let i = 0; i < N; i++) {
+            let rL = 1e9, rR = 1e9;
+            for (let k = -30; k <= 30; k++) {
+                const c = this.curv[(i + k + N) % N], r = 1 / Math.max(1e-6, Math.abs(c));
+                if (c > 0) rL = Math.min(rL, r); else rR = Math.min(rR, r);   // curva para a esquerda: lado de dentro = esquerda
+            }
+            raw[0][i] = Math.max(minD, Math.min(this.wall, 0.8 * rL));
+            raw[1][i] = Math.max(minD, Math.min(this.wall, 0.8 * rR));
+        }
+        // suaviza para a barreira não fazer degraus
+        this.wallSide = raw.map((a) => {
+            const o = new Float64Array(N);
+            for (let i = 0; i < N; i++) { let s = 0, m = 1e9; for (let k = -12; k <= 12; k++) { const v = a[(i + k + N) % N]; s += v; m = Math.min(m, v); } o[i] = Math.min(s / 25, a[i] + 1.5, m + 4); }
+            return o;
+        });
+    }
+    // distância da barreira ao centro, no lado indicado (lat > 0 = esquerda)
+    wallAt(i, side) { return this.wallSide[side > 0 ? 0 : 1][i]; }
 
     build() {
         const P = this.def.points, n = P.length;
@@ -95,7 +120,9 @@ export class Track {
         if (Math.hypot(xs[xs.length - 1] - xs[0], zs[zs.length - 1] - zs[0]) < STEP * 0.6) { xs.pop(); zs.pop(); ys.pop(); }
         this.n = xs.length;
         this.length = this.n * STEP;
-        this.x = Float64Array.from(xs); this.z = Float64Array.from(zs); this.y = Float64Array.from(ys);
+        this.x = Float64Array.from(xs); this.z = Float64Array.from(zs);
+        this.y = new Float64Array(ys.length);   // pistas planas (o relevo deformava o cenário nas curvas)
+        void ys;
         // direção (unitária), normal à esquerda, curvatura
         const N = this.n;
         this.tx = new Float64Array(N); this.tz = new Float64Array(N); this.curv = new Float64Array(N); this.heading = new Float64Array(N);

@@ -285,7 +285,7 @@ function updateHud() {
         setText(hud.hDelta, dtxt); hud.hDelta.style.color = col;
     }
     setText(hud.hVel, String(Math.round(car.kmh)));
-    setText(hud.hMarcha, car.speed < 0.5 && st.lastCmd.throttle < 0.05 ? 'N' : String(car.gear));
+    setText(hud.hMarcha, car.gear === -1 ? 'R' : car.speed < 0.5 && st.lastCmd.throttle < 0.05 ? 'N' : String(car.gear));
     setText(hud.hGiro, Math.round(car.rpm).toLocaleString('pt-BR'));
     const lit = Math.max(0, Math.min(15, Math.round((car.rpm - 8500) / 3700 * 15)));
     lights.forEach((el, i) => { el.style.background = i < lit ? (i < 5 ? '#39D98A' : i < 10 ? '#FF4B3E' : '#8B5CF6') : '#2A3140'; });
@@ -358,7 +358,7 @@ function drawWheelDisplay() {
     const lit = Math.max(0, Math.min(12, Math.round((car.rpm - 8500) / 3700 * 12)));
     for (let i = 0; i < 12; i++) { x.fillStyle = i < lit ? (i < 4 ? '#39D98A' : i < 8 ? '#FF4B3E' : '#8B5CF6') : '#1a1e26'; x.fillRect(16 + i * 19, 6, 15, 9); }
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#FF6A2B'; x.font = '800 72px "Barlow Condensed", Arial'; x.fillText(car.speed < 0.5 ? 'N' : String(car.gear), 128, 70);
+    x.fillStyle = '#FF6A2B'; x.font = '800 72px "Barlow Condensed", Arial'; x.fillText(car.gear === -1 ? 'R' : car.speed < 0.5 ? 'N' : String(car.gear), 128, 70);
     x.fillStyle = '#EEF1F6'; x.font = '700 30px "Barlow Condensed", Arial'; x.fillText(String(Math.round(car.kmh)), 46, 64);
     x.font = '600 13px Inter, Arial'; x.fillStyle = '#A8B1C2'; x.fillText('KM/H', 46, 88);
     let right = '–', rcol = '#A8B1C2', rlab = 'DIFERENÇA';
@@ -712,7 +712,7 @@ function renderSettings() {
         };
     });
     $('tabelaControles').innerHTML = [['COMANDO', 'TECLADO', 'CONTROLE'], ['Acelerar', '↑ ou W', 'Gatilho direito'], ['Frear', '↓ ou S', 'Gatilho esquerdo'], ['Virar', '← → ou A D', 'Alavanca esquerda'],
-        ['Marcha + / −', 'E / Q', 'A / X'], ['Asa móvel (na zona)', 'Espaço', 'B'], ['Câmera', 'C', 'Y'], ['Voltar à pista', 'R', 'Select'], ['Pedir box / trocar pneu', 'B / N', 'Cruz ↑ / ↓'], ['Pausa', 'Esc', 'Start']]
+        ['Marcha + / −', 'E / Q', 'A / X'], ['Ré', 'Parado: segure ↓ (ou Q no manual)', 'Parado: segure o freio'], ['Asa móvel (na zona)', 'Espaço', 'B'], ['Câmera', 'C', 'Y'], ['Voltar à pista', 'R', 'Select'], ['Pedir box / trocar pneu', 'B / N', 'Cruz ↑ / ↓'], ['Pausa', 'Esc', 'Start']]
         .map((r) => '<div>' + r.map((c) => `<span>${c}</span>`).join('') + '</div>').join('');
 }
 

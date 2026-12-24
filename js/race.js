@@ -168,7 +168,7 @@ export class Race {
             for (const [lon, lat] of [[3.0, 0.95], [3.0, -0.95], [-2.5, 0.85], [-2.5, -0.85], [0, 1.0], [0, -1.0]]) {
                 const ox = fx * lon + cx * lat, oz = fz * lon + cz * lat;
                 const pl = n.lat + ox * lx0 + oz * lz0;             // posição lateral deste canto na pista
-                const pen = Math.abs(pl) - (tr.wall - 0.15);
+                const pen = Math.abs(pl) - (tr.wallAt(n.i, pl) - 0.15);
                 if (pen > depth) { depth = pen; side = Math.sign(pl); }
             }
             if (depth > 0) {

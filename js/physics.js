@@ -121,9 +121,12 @@ export class Car {
         return [this.x + fx * lon + lx * lat, this.z + fz * lon + lz * lat];
     }
 
-    gearRatio() { return this.s.gears[this.gear - 1]; }
+    gearRatio() { return this.gear === -1 ? 15.5 : this.s.gears[this.gear - 1]; }   // -1 = ré
 
     shift(d) {
+        // ré: reduzindo da 1ª com o carro parado; da ré, subindo volta para a 1ª
+        if (this.gear === -1) { if (d > 0) { this.gear = 1; this.shiftT = this.s.shiftTime; } return; }
+        if (d < 0 && this.gear === 1) { if (Math.abs(this.vx) < 1.5) { this.gear = -1; this.shiftT = this.s.shiftTime; } return; }
         const ng = clamp(this.gear + d, 1, 8);
         if (ng !== this.gear && this.shiftT <= 0) { this.gear = ng; this.shiftT = this.s.shiftTime; }
     }
@@ -150,7 +153,14 @@ export class Car {
         if (this.shiftT > 0) this.shiftT -= dt;
         const wheelRpm = (this.vx / s.wheelR) * 60 / (2 * Math.PI);
         if (as.autoGear) {
-            if (this.rpm > 12150 && this.gear < 8) this.shift(1);
+            // câmbio automático: segurar o freio com o carro parado engata a ré; acelerar parado volta para a 1ª
+            const stopped = Math.abs(this.vx) < 0.8;
+            if (this.gear >= 1 && stopped && (input.brake || 0) > 0.5 && (input.throttle || 0) < 0.05) {
+                this.revHold = (this.revHold || 0) + dt;
+                if (this.revHold > 0.45) { this.gear = -1; this.revHold = 0; }
+            } else this.revHold = 0;
+            if (this.gear === -1) { if (stopped && (input.throttle || 0) > 0.1) this.gear = 1; }
+            else if (this.rpm > 12150 && this.gear < 8) this.shift(1);
             else if (this.gear > 1) {
                 const down = Math.abs(wheelRpm) * s.gears[this.gear - 2];
                 const brk = (input.brake || 0) > 0.3;
@@ -184,7 +194,9 @@ export class Car {
         const fz = [fzAxle[0] / 2 - latF, fzAxle[0] / 2 + latF, fzAxle[1] / 2 - latR, fzAxle[1] / 2 + latR].map(f => Math.max(50, f));
 
         // ── forças pedidas: motor e freio ──
-        const thr = clamp(input.throttle || 0, 0, 1), brk = clamp(input.brake || 0, 0, 1);
+        // na ré com câmbio automático, o freio acelera para trás e o acelerador freia
+        const revAuto = this.gear === -1 && as.autoGear;
+        const thr = clamp((revAuto ? input.brake : input.throttle) || 0, 0, 1), brk = clamp((revAuto ? input.throttle : input.brake) || 0, 0, 1);
         let drive = 0;
         if (this.shiftT <= 0 && this.rpm < s.rpmMax + 100) {
             const omegaWheel = Math.max(2, Math.abs(this.vx)) / s.wheelR;
@@ -192,6 +204,7 @@ export class Car {
             const torqueWheel = p / Math.max(omegaWheel, (s.rpmIdle * 2 * Math.PI / 60) / this.gearRatio());
             drive = torqueWheel / s.wheelR;
             drive = Math.min(drive, 18000); // embreagem/partida: limita o tranco em baixa
+            if (this.gear === -1) drive = this.vx < -8 ? 0 : -Math.min(drive, 6000);   // ré: devagar, até uns 29 km/h
         }
         // freio-motor ao tirar o pé
         const engineBrake = thr < 0.05 && this.vx > 1 ? 900 + 2.2 * this.rpm / 100 : 0;
