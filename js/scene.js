@@ -90,6 +90,15 @@ export function buildWorld(track, renderer, settings) {
     asphaltTex.repeat.set(1, 1);
     const road = new THREE.Mesh(ribbon(track, half, -half, { vScale: 12, uWidth: 1.2 }), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.92 }));
     road.receiveShadow = true; scene.add(road);
+    // faixa dos boxes (autódromos): asfalto do lado dos boxes, da entrada (antes da linha) até a saída
+    if (!track.street) {
+        const L = track.length, inPit = (i) => { const s = i * 2; return s > L - 340 || s < 430; };
+        const pa = -(half + 3.4), pb = -(half + 10.6);
+        const pit = new THREE.Mesh(ribbon(track, pa, pb, { filter: inPit, vScale: 12, uWidth: 1.2, yA: 0.015, yB: 0.015 }), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.92, color: 0xd8d8d8 }));
+        pit.receiveShadow = true; scene.add(pit);
+        const lines = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
+        for (const o of [pa, pb]) scene.add(new THREE.Mesh(ribbon(track, o + 0.12, o - 0.12, { filter: inPit, yA: 0.03, yB: 0.03 }), lines));
+    }
     // faixas brancas das bordas
     const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
     for (const s of [1, -1]) scene.add(new THREE.Mesh(ribbon(track, s * (half - 0.15), s * (half - 0.45), { yA: 0.03, yB: 0.03 }), white));

@@ -108,6 +108,10 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 #hud.cockpit .velo, #hud.cockpit .pneus, #hud.cockpit .mapa { display: none; }
 #hud.limpo > *:not(.toast) { display: none; }
 
+/* boxes */
+#hud .box { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #12324A; color: #8FD8FF; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }
+#hComp { font-family: 'Barlow Condensed'; letter-spacing: 0.5px; }
+
 /* replay */
 #replay { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 #replay > * { pointer-events: auto; }

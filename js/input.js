@@ -3,7 +3,7 @@
 
 const KEYS = {
     up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
-    shiftUp: ['KeyE'], shiftDown: ['KeyQ'], drs: ['Space'], camera: ['KeyC'], reset: ['KeyR'], pause: ['Escape', 'KeyP'],
+    shiftUp: ['KeyE'], shiftDown: ['KeyQ'], drs: ['Space'], camera: ['KeyC'], reset: ['KeyR'], pause: ['Escape', 'KeyP'], box: ['KeyB'], tyre: ['KeyN'],
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -69,7 +69,7 @@ export class Input {
 
     // chamado uma vez por quadro: devolve o comando do piloto
     poll(dt) {
-        const out = { throttle: 0, brake: 0, steer: 0, drs: false, upshift: false, downshift: false, camera: false, reset: false, pause: false };
+        const out = { throttle: 0, brake: 0, steer: 0, drs: false, upshift: false, downshift: false, camera: false, reset: false, pause: false, box: false, tyre: false };
         // teclado (pedais "digitais" com rampa curta, como um pé de verdade)
         const tUp = this.is('up') ? 1 : 0, bUp = this.is('down') ? 1 : 0;
         this.throttle += Math.max(-dt * 10, Math.min(dt * 7, tUp - this.throttle));
@@ -79,6 +79,7 @@ export class Input {
         out.drs = this.is('drs');
         out.upshift = this.hit('shiftUp'); out.downshift = this.hit('shiftDown');
         out.camera = this.hit('camera'); out.reset = this.hit('reset'); out.pause = this.hit('pause');
+        out.box = this.hit('box'); out.tyre = this.hit('tyre');
         // tela de toque
         const t = this.touch;
         if (this.source === 'toque') {
@@ -116,6 +117,7 @@ export class Input {
             out.drs ||= b(1) > 0.5;
             out.upshift ||= edge(0) || edge(5); out.downshift ||= edge(2) || edge(4);
             out.camera ||= edge(3); out.reset ||= edge(8); out.pause ||= edge(9);
+            out.box ||= edge(12); out.tyre ||= edge(13);   // cruz: cima = box, baixo = troca o pneu
             break;
         }
         this.pressed.clear();

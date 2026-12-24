@@ -31,6 +31,7 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Paradas nos boxes e estratégia de pneus:** quatro compostos (Macio: mais rápido e gasta logo; Médio; Duro: dura mais; Chuva). O pneu perde aderência aos poucos e "cai" no fim da vida. Aperte **B** para pedir box (**N** escolhe o pneu): o carro entra sozinho na faixa a 80 km/h, para, troca os pneus e volta. Os adversários planejam as paradas pelo desgaste, e cada um larga com um composto, então as estratégias variam. Na preparação da corrida: pneu de largada e desgaste (Desligado, Normal ou Alto).
 - **Clima e horário:** chuva (menos aderência para todos, spray atrás dos carros, asfalto brilhando, céu fechado e luz traseira piscando) e corridas no fim de tarde. Escolha Seco, Chuva ou Sorteado e Dia ou Fim de tarde no cartão da pista.
 - **Retrovisores funcionando** na câmera do cockpit (dá para desligar em Ajustes).
 - **Classificação no campeonato:** antes de cada etapa, até 3 voltas lançadas; os adversários fazem as voltas deles na mesma física e o melhor tempo de cada um define o grid.
@@ -94,6 +95,7 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 | Asa móvel (na zona) | Espaço | B | Botão ASA |
 | Câmera | C | Y | CÂM |
 | Voltar à pista | R | Select | PISTA |
+| Pedir box / trocar o pneu da parada | B / N | Cruz ↑ / ↓ | BOX |
 | Pausa | Esc | Start | II |
 
 **Volante:** em Ajustes → Volante e pedais, clique em **Calibrar** e siga os passos. Depois ajuste o **giro do volante** para o mesmo valor configurado no programa do seu volante (900° é o mais comum).

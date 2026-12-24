@@ -1,7 +1,7 @@
 // H-Racer — sessão: um ou vários carros na pista, voltas, setores, largada,
 // vácuo, asa móvel, batidas, posições e bandeirada. Sem gráficos (testável no Node).
 // Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
-import { Car, DT } from './physics.js';
+import { Car, DT, wearGrip, tyreMul } from './physics.js';
 import { STEP } from './track.js';
 import { AIDriver, DRIVERS, TEAMS, collideCars } from './ai.js';
 
@@ -32,9 +32,12 @@ export class Race {
             grid.splice(pos, 0, me);
         }
         grid.forEach((driver, k) => {
-            const car = new Car({ fuel: race ? 30 : 40, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
+            // pneu de largada: chuva se molhado; no seco, o seu é o escolhido e os adversários variam
+            const wetStart = opts.weather === 'chuva';
+            const comp = wetStart ? 'chuva' : driver === me ? (opts.startCompound || 'medio') : ['medio', 'macio', 'medio', 'duro', 'medio'][k % 5];
+            const car = new Car({ fuel: race ? 30 : 40, compound: comp, wearMul: opts.wearMul ?? 1, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
-                splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
+                splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, boxReq: false, nextCompound: null, pit: null, pitStops: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
             this.entities.push(e);
             if (race) this.placeOnGrid(e, k); else this.placeAt(e, track.def.startOffset, 0);
             if (!e.isPlayer) e.ai = new AIDriver(e, track, opts.difficulty);
@@ -45,6 +48,9 @@ export class Race {
         this.weather = opts.weather || 'seco';
         this.grip = this.weather === 'chuva' ? 0.74 : 1;
         for (const e of this.entities) if (e.ai) e.ai.grip = this.grip;
+        // faixa dos boxes: do lado dos boxes (direita), cruzando a linha de chegada
+        const L = track.length, w = track.def.width;
+        this.pitLane = { lat: track.street ? -(w / 2 - 1.6) : -(w / 2 + 7), entry: L - 330, lane: L - 220, box: 150, laneEnd: 300, exit: 420, speed: 22.2 };
         // largada: luzes acendem uma a uma; na corrida os carros esperam parados
         this.phase = race ? 'grid' : 'running';
         this.lights = 0;
@@ -102,6 +108,14 @@ export class Race {
         const ents = this.entities;
         // ordem atual (para vácuo e asa móvel)
         for (const e of ents) {
+            // boxes: pedido feito e chegou à entrada → o carro anda sozinho pela faixa
+            if (!e.pit && e.boxReq && !e.finished) {
+                let d = e.s - this.pitLane.entry; if (d < -tr.length / 2) d += tr.length;
+                if (d >= 0 && d < 40) { e.pit = { phase: 'entrada', s: e.s, v: e.car.speed, lat0: e.lat, t: 0 }; e.boxReq = false; e.invalid = true; this.events.push({ type: 'box-entrada', entity: e }); }
+            }
+            if (e.pit) { e.prev = { x: e.car.x, z: e.car.z, yaw: e.car.yaw }; this.pitStep(e); continue; }
+            if (e.ai) e.ai.grip = this.effGrip(e);
+            if (!e.isPlayer || this.opts.autopilot) this.aiStrategy(e);
             let cmd;
             if (e.isPlayer && !this.opts.autopilot) cmd = playerCmd;
             else if (e.isPlayer && race1(this)) cmd = this.autopilot(e);
@@ -137,7 +151,7 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
     }
@@ -173,7 +187,7 @@ export class Race {
             }
             if (car.tires.every((x) => x.surface === 'grama')) e.invalid = true;
             // limites de pista (corrida): as quatro rodas fora numa curva = aviso; a cada 3 avisos, +5 s
-            const off = car.tires.every((x) => x.surface !== 'asfalto' && x.surface !== 'zebra');
+            const off = !e.pit && car.tires.every((x) => x.surface !== 'asfalto' && x.surface !== 'zebra');
             if (off && !e.offTrack && this.mode === 'corrida' && car.speed > 15 && tr.hasKerb[n.i] && this.time - e.hitT > 2) {
                 e.warnings++;
                 if (e.warnings % 3 === 0) { e.penalty += 5; this.events.push({ type: 'punicao', entity: e, total: e.penalty }); }
@@ -182,11 +196,80 @@ export class Race {
             e.offTrack = off;
         }
         // adversário preso (rodou, parou no muro): volta para a pista
-        if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished) {
+        if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished && !e.pit) {
             const stuck = car.speed < 2.5 || Math.abs(n.lat) > tr.width / 2 + 6 || Math.abs(Math.atan2(car.vy, Math.abs(car.vx))) > 1.2;
             e.stuckT = stuck ? e.stuckT + DT : Math.max(0, e.stuckT - DT * 2);
             if (e.stuckT > 2.5) this.recover(e);
         }
+    }
+
+    // aderência que o carro tem agora (pista, composto e desgaste) — o adversário dosa o ritmo por ela
+    effGrip(e) {
+        const c = e.car, w = c.tires.reduce((s, t) => s + t.wear, 0) / 4;
+        return this.grip * tyreMul(c.compound, this.grip) * wearGrip(w);
+    }
+    // pneu sugerido para o resto da corrida
+    suggestCompound(e) {
+        if (this.weather === 'chuva') return 'chuva';
+        const rem = this.mode === 'corrida' ? this.opts.laps - Math.max(1, e.lap) : 99;
+        return rem <= 3 ? 'macio' : rem <= 6 ? 'medio' : 'duro';
+    }
+    aiStrategy(e) {
+        if (this.mode !== 'corrida' || e.boxReq || e.pit || e.finished || e.lap < 1) return;
+        const w = Math.max(...e.car.tires.map((t) => t.wear));
+        const rem = this.opts.laps - e.lap;   // voltas completas depois desta
+        // para quando o pneu está no fim e ainda falta corrida (ou se está no pneu errado para o clima)
+        const wrong = (this.weather === 'chuva') !== (e.car.compound === 'chuva');
+        // projeta o desgaste até a bandeirada: se o pneu não chega inteiro, para (não antes da metade da vida)
+        const perLap = w / Math.max(0.5, e.lap - 1 + e.s / this.track.length);
+        if (rem >= 1 && ((w > 0.45 && w + perLap * (rem + 0.6) > 0.88) || w > 0.8 || wrong)) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); }
+    }
+    // carro na faixa dos boxes: andando sozinho a 80 km/h, parada e troca de pneus, saída
+    pitStep(e) {
+        const tr = this.track, L = tr.length, P = this.pitLane, p = e.pit, car = e.car;
+        const dist = (from, to) => { let d = to - from; if (d < -L / 2) d += L; if (d > L / 2) d -= L; return d; };
+        const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+        p.t += DT;
+        let lat;
+        if (p.phase === 'entrada') {
+            p.v = Math.max(P.speed, p.v - 22 * DT);
+            lat = p.lat0 + (P.lat - p.lat0) * smooth(dist(P.entry, p.s) / (P.lane - P.entry));
+            if (dist(P.lane, p.s) >= 0) p.phase = 'faixa';
+        } else if (p.phase === 'faixa') {
+            const toBox = dist(p.s, P.box);
+            p.v = Math.min(P.speed, Math.sqrt(Math.max(0, 2 * 9 * toBox)));
+            lat = P.lat;
+            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.2 + Math.random() * 0.8; }
+        } else if (p.phase === 'parado') {
+            p.v = 0; lat = P.lat;
+            if (p.t >= p.stopT) {
+                const comp = e.nextCompound || this.suggestCompound(e);
+                car.changeTires(comp); e.pitStops++;
+                this.events.push({ type: 'box-troca', entity: e, stop: p.stopT, compound: comp });
+                p.phase = 'saida'; e.nextCompound = null;
+            }
+        } else if (p.phase === 'saida') {
+            p.v = Math.min(P.speed, p.v + 9 * DT); lat = P.lat;
+            if (dist(P.laneEnd, p.s) >= 0) { p.phase = 'volta'; p.latFrom = P.lat; }
+        } else {
+            p.v = Math.min(45, p.v + 9 * DT);
+            const u = dist(P.laneEnd, p.s) / (P.exit - P.laneEnd);
+            const i = Math.round(p.s / 2) % tr.n;
+            lat = p.latFrom + (tr.lineOff[i] - p.latFrom) * smooth(u);
+            if (u >= 1) {
+                // devolve o carro para a física
+                e.pit = null;
+                car.vx = p.v; car.vy = 0; car.r = 0; car.gear = 3;
+                this.events.push({ type: 'box-saida', entity: e });
+                return;
+            }
+        }
+        p.s = ((p.s + p.v * DT) % L + L) % L;
+        const f = p.s / 2, i0 = Math.floor(f) % tr.n, i1 = (i0 + 1) % tr.n, a = f - Math.floor(f);
+        const cx = tr.x[i0] + (tr.x[i1] - tr.x[i0]) * a, cz = tr.z[i0] + (tr.z[i1] - tr.z[i0]) * a;
+        car.x = cx + tr.leftX(i0) * lat; car.z = cz + tr.leftZ(i0) * lat; car.yaw = tr.heading[i0];
+        car.vx = p.v; car.vy = 0; car.r = 0; car.steer = 0; car.steerAngle = 0; car.drs = false;
+        car.gear = p.v < 1 ? 1 : Math.min(4, 1 + Math.floor(p.v / 8)); car.rpm = p.v < 1 ? 4200 : 6500 + p.v * 120;
     }
 
     crossLine(e, tc) {

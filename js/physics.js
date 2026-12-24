@@ -39,6 +39,21 @@ export const SPEC = {
 };
 
 // aderência pela temperatura (ponto ideal ~100 °C)
+// Compostos de pneu: aderência no seco, ritmo de desgaste e cor da faixa lateral
+export const COMPOUNDS = {
+    macio: { name: 'Macio', color: '#FF4B3E', grip: 1.035, wear: 1.8 },
+    medio: { name: 'Médio', color: '#F2C744', grip: 1.0, wear: 1.0 },
+    duro: { name: 'Duro', color: '#EEF1F6', grip: 0.968, wear: 0.55 },
+    chuva: { name: 'Chuva', color: '#39C8FF', grip: 0.9, wear: 1.3 },
+};
+// pneu gasto: perde um pouco aos poucos e bem mais no fim da vida ("cai")
+export function wearGrip(w) { return 1 - 0.06 * w - (w > 0.72 ? 1.1 * Math.pow(w - 0.72, 1.5) : 0); }
+// multiplicador de aderência do composto, conforme a pista (wet = aderência da pista < 1)
+export function tyreMul(compound, trackGrip) {
+    const wet = trackGrip < 1;
+    if (compound === 'chuva') return wet ? 1.19 : COMPOUNDS.chuva.grip;
+    return wet ? 1 : COMPOUNDS[compound].grip;
+}
 export function tempGrip(t) { return Math.max(0.82, 1 - 0.00008 * (t - 100) * (t - 100)); }
 
 // potência do motor (W) pelo giro
@@ -57,6 +72,13 @@ export class Car {
         this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
         this.fuel = opts.fuel ?? SPEC.fuelStart;
         this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
+        this.compound = opts.compound || 'medio';
+        this.wearMul = opts.wearMul ?? 1;      // 0 = sem desgaste, 1 = normal, 2 = alto
+    }
+    // pneus novos (parada nos boxes): frios e sem desgaste
+    changeTires(compound) {
+        this.compound = compound;
+        for (const t of this.tires) { t.wear = 0; t.temp = 62; }
     }
 
     reset(x, z, yaw) {
@@ -182,7 +204,7 @@ export class Car {
             const wvy = front ? -cvx * sinD + cvy * cosD : cvy;
             const alpha = Math.atan2(wvy, Math.max(Math.abs(wvx), vxEff * 0.5) );
             t.alpha = alpha;
-            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * (1 - 0.18 * t.wear) * surf.mu * (env.grip ?? 1);   // env.grip: pista molhada
+            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1);   // env.grip: pista molhada
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
             const Ba = s.pacB * alpha;
@@ -223,7 +245,9 @@ export class Car {
             const slideV = Math.abs(wvy) + (slipping ? Math.max(3, Math.abs(wvx) * 0.3) : Math.abs(fx) / Math.max(D, 1) * 0.4);
             const heat = (Math.abs(t.fy) * Math.abs(wvy) + Math.abs(fx) * slideV * 0.25) * 2.6e-5 + v * 0.011; // escorregar e rodar esquentam
             t.temp += (heat - (t.temp - 28) * (0.006 + 0.00011 * v)) * dt;                                        // o ar esfria devagar
-            t.wear = Math.min(1, t.wear + heat * dt * 2.5e-4);
+            const dryRain = this.compound === 'chuva' && (env.grip ?? 1) >= 1;   // pneu de chuva no seco gasta e esquenta muito
+            if (dryRain) t.temp += heat * dt * 0.5;
+            t.wear = Math.min(1, t.wear + heat * dt * 1.9e-3 * COMPOUNDS[this.compound].wear * this.wearMul * (dryRain ? 2.2 : 1));
             if (!front) power += Math.max(0, fx * wvx);
         }
 
