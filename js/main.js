@@ -13,6 +13,7 @@ import { Race } from './race.js';
 import { ReplayRecorder, tvCameras } from './replay.js';
 import { Effects } from './effects.js';
 import { QualiSim } from './qualify.js';
+import { PitCrews } from './pitcrew.js';
 import { Radio, Engineer } from './radio.js';
 import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
@@ -112,6 +113,7 @@ function loadTrack(id) {
     scene = world.scene;
     scene.add(playerModel.root, ghostModel.root);
     st.fx = new Effects(scene, track, settings.quality);
+    st.crews = new PitCrews(scene, track);
     previewAtmosphere();
     hudMap = mapPath($('hMapa'));
     const m = mapPath($('pistaMapa'), 14); m.car.style.display = 'none'; m.ghost.style.display = 'none';
@@ -213,7 +215,18 @@ function handleEvents() {
             } else if (!race.player.finished) toast('Volta ' + fmt(ev.time) + (race.player.lap === st.race.opts.laps ? '  ·  ÚLTIMA VOLTA' : ''));
         } else if (ev.type === 'box-entrada' && ev.entity.isPlayer) toast('Entrando nos boxes · limite de 80 km/h');
         else if (ev.type === 'box-troca' && ev.entity.isPlayer) { toast('Parada de ' + ev.stop.toFixed(1).replace('.', ',') + ' s · pneus ' + COMPOUNDS[ev.compound].name.toUpperCase() + ' (frios: cuidado na primeira volta)', 4); sound.beep(660, 0.15); }
-        else if (ev.type === 'dano') { toast(ev.damage > 0.6 ? 'ASA DIANTEIRA DESTRUÍDA · vá para os boxes (B)' : 'Asa dianteira danificada · o carro sai de frente', 4); input.rumble(1, 1, 300); }
+        else if (ev.type === 'dano') {
+            // pedaços de carbono e da pintura voando da frente do carro
+            const c = ev.entity.car, [fx, fz] = c.forward(), col = new THREE.Color(ev.entity.team.paint);
+            if ((c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 < 150 * 150)
+                for (let k = 0; k < 26; k++) {
+                    const paintBit = k % 3 === 0, sx = (Math.random() - 0.5) * 2;
+                    st.fx.emit(c.x + fx * 2.7 + (Math.random() - 0.5) * 1.6, track.y[ev.entity.idx] + 0.25, c.z + fz * 2.7 + (Math.random() - 0.5) * 1.6,
+                        fx * c.speed * 0.5 + sx * 5, 1.5 + Math.random() * 4, fz * c.speed * 0.5 + (Math.random() - 0.5) * 5,
+                        paintBit ? col.r : 0.09, paintBit ? col.g : 0.1, paintBit ? col.b : 0.11, 1, 0.12 + Math.random() * 0.1, 1.4, 0);
+                }
+            if (ev.entity.isPlayer) { toast(ev.damage > 0.6 ? 'ASA DIANTEIRA DESTRUÍDA · vá para os boxes (B)' : 'Asa dianteira danificada · o carro sai de frente', 4); input.rumble(1, 1, 300); }
+        }
         else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
@@ -950,6 +963,16 @@ function replayFrame(dt) {
     renderer.render(scene, camera);
 }
 
+// carro parado na vaga: sobe no macaco e as rodas saem e voltam no meio da parada
+function pitVisual(e, model) {
+    const pt = e.pit, stopped = pt && pt.phase === 'parado';
+    const u = stopped ? pt.t / pt.stopT : 0;
+    const off = stopped && u > 0.2 && u < 0.62;
+    if (!model.wheels) return;
+    model.root.position.y += stopped ? 0.05 : 0;
+    if (!model.lowOn) model.wheels.forEach((w) => { w.pivot.visible = !off; });
+}
+
 // ── loop ──
 let last = performance.now();
 function lerpEntity(e, a) {
@@ -1035,11 +1058,15 @@ function frame(now) {
     playerModel.setDamage(car.damage);
     for (const { entity: e, model } of aiModels) model.setDamage(e.car.damage);
     playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
+    pitVisual(p, playerModel);
     // adversários (versão simples quando longe)
+    // nos boxes: equipe trabalhando, carro no macaco e rodas saindo e voltando
+    if (st.crews && st.race) st.crews.update(dt, st.race.entities);
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
         model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon }, track.y[e.idx], st.screen === 'play' ? dt : 0);
         model.setLow((q.x - pp.x) ** 2 + (q.z - pp.z) ** 2 > 110 * 110);
+        pitVisual(e, model);
     }
     // fantasma
     let gp = null;

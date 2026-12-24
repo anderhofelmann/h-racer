@@ -122,6 +122,13 @@ export class Effects {
             this.life[i] -= dt;
             const k = Math.max(0, this.life[i] / this.maxLife[i]);
             this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+            if (this.grow[i] === 0) {
+                // pedaço sólido (faísca, carbono): cai com a gravidade e quica no chão
+                this.vel[i * 3 + 1] -= 9.8 * dt;
+                if (this.pos[i * 3 + 1] < 0.04) { this.pos[i * 3 + 1] = 0.04; this.vel[i * 3 + 1] *= -0.3; this.vel[i * 3] *= 0.6; this.vel[i * 3 + 2] *= 0.6; }
+                this.alpha[i] = this.alpha[i] > 0 ? Math.min(this.alpha[i], 0.95 * Math.min(1, k * 3)) : 0;
+                continue;
+            }
             this.vel[i * 3] *= 1 - dt * 1.5; this.vel[i * 3 + 2] *= 1 - dt * 1.5; this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * (1 - dt) - dt * 0.3;
             this.size[i] += this.grow[i] * dt;
             this.alpha[i] = this.alpha[i] > 0 ? Math.min(this.alpha[i], 0.5 * k) : 0;

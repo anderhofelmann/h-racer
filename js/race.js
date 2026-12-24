@@ -5,6 +5,18 @@ import { Car, DT, wearGrip, tyreMul } from './physics.js';
 import { STEP } from './track.js';
 import { AIDriver, DRIVERS, TEAMS, collideCars } from './ai.js';
 
+// faixa dos boxes: faixa de passagem + área de trabalho com uma vaga por equipe (ordem da temporada passada)
+export function pitLaneOf(track) {
+    const L = track.length, w = track.def.width, street = track.street;
+    const lat = street ? -(w / 2 - 1.6) : -(w / 2 + 7);
+    return {
+        lat, boxLat: street ? lat : lat - 3.4, entry: L - 330, lane: L - 220, laneEnd: 300, exit: 420, speed: 22.2,
+        boxStart: 40, boxGap: street ? 13 : 15,
+        // vaga da equipe: a campeã fica na primeira
+        boxOf(team) { return this.boxStart + ((TEAMS[team].lastRank || team + 1) - 1) * this.boxGap; },
+    };
+}
+
 // sozinho na pista, o piloto automático segue a linha ideal pura
 const race1 = (r) => r.mode !== 'corrida';
 
@@ -50,7 +62,7 @@ export class Race {
         for (const e of this.entities) if (e.ai) e.ai.grip = this.grip;
         // faixa dos boxes: do lado dos boxes (direita), cruzando a linha de chegada
         const L = track.length, w = track.def.width;
-        this.pitLane = { lat: track.street ? -(w / 2 - 1.6) : -(w / 2 + 7), entry: L - 330, lane: L - 220, box: 150, laneEnd: 300, exit: 420, speed: 22.2 };
+        this.pitLane = pitLaneOf(track);
         // largada: luzes acendem uma a uma; na corrida os carros esperam parados
         this.phase = race ? 'grid' : 'running';
         this.lights = 0;
@@ -223,7 +235,7 @@ export class Race {
         if (v <= limit || this.opts.damage === false) return;
         const before = e.car.damage;
         e.car.damage = Math.min(1, before + (v - limit) * 0.06);
-        if (e.isPlayer && Math.floor(e.car.damage * 4) > Math.floor(before * 4)) this.events.push({ type: 'dano', entity: e, damage: e.car.damage });
+        if (Math.floor(e.car.damage * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, damage: e.car.damage });   // a cada pedaço que quebra
     }
     // aderência que o carro tem agora (pista, composto e desgaste) — o adversário dosa o ritmo por ela
     effGrip(e) {
@@ -259,12 +271,12 @@ export class Race {
             lat = p.lat0 + (P.lat - p.lat0) * smooth(dist(P.entry, p.s) / (P.lane - P.entry));
             if (dist(P.lane, p.s) >= 0) p.phase = 'faixa';
         } else if (p.phase === 'faixa') {
-            const toBox = dist(p.s, P.box);
+            const box = P.boxOf(e.driver.team), toBox = dist(p.s, box);
             p.v = Math.min(P.speed, Math.sqrt(Math.max(0, 2 * 9 * toBox)));
-            lat = P.lat;
-            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.2 + Math.random() * 0.8 + (car.damage > 0.05 ? 3.5 : 0); }   // trocar a asa leva mais tempo
+            lat = P.lat + (P.boxLat - P.lat) * smooth(1 - toBox / 14);   // entra na vaga nos últimos 14 m
+            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.4 + Math.random() * 0.8 + (car.damage > 0.05 ? 3.5 : 0); }   // trocar a asa leva mais tempo
         } else if (p.phase === 'parado') {
-            p.v = 0; lat = P.lat;
+            p.v = 0; lat = P.boxLat;
             if (p.t >= p.stopT) {
                 const comp = e.nextCompound || this.suggestCompound(e);
                 car.changeTires(comp); car.damage = 0; e.pitStops++;
@@ -272,7 +284,8 @@ export class Race {
                 p.phase = 'saida'; e.nextCompound = null;
             }
         } else if (p.phase === 'saida') {
-            p.v = Math.min(P.speed, p.v + 9 * DT); lat = P.lat;
+            p.v = Math.min(P.speed, p.v + 9 * DT);
+            lat = P.boxLat + (P.lat - P.boxLat) * smooth(dist(P.boxOf(e.driver.team), p.s) / 14);   // sai da vaga para a faixa
             if (dist(P.laneEnd, p.s) >= 0) { p.phase = 'volta'; p.latFrom = P.lat; }
         } else {
             p.v = Math.min(45, p.v + 9 * DT);

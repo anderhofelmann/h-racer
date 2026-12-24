@@ -140,6 +140,9 @@ export function createCar(opts = {}) {
     const root = new THREE.Group();          // posição e direção (yaw)
     const body = new THREE.Group();          // balanço da carroceria (rolagem e arfagem)
     root.add(body);
+    // peças da asa dianteira por lado (1 = esquerda, -1 = direita): caem conforme o dano
+    const wing = { 1: { tip: [], flap: [], main: [] }, '-1': { tip: [], flap: [], main: [] } };
+    const W = (m, s, kind) => { wing[s > 0 ? 1 : '-1'][kind].push(m); return m; };
     const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !ghost; m.receiveShadow = false; parent.add(m); return m; };
 
 
@@ -188,14 +191,14 @@ export function createCar(opts = {}) {
         // cockpit
         add(new THREE.BoxGeometry(0.44, 0.06, 0.64), M.carbon, 0, 0.79, 0.32);
         // asa dianteira: plano principal largo + três planos que sobem para fora, placas nas pontas
-        add(new THREE.BoxGeometry(2.0, 0.025, 0.46), M.carbon, 0, 0.09, 3.02);
+        for (const s of [1, -1]) W(add(new THREE.BoxGeometry(1.0, 0.025, 0.46), M.carbon, s * 0.5, 0.09, 3.02), s, 'main');
         for (const s of [1, -1]) {
             [[0.16, 2.94, -0.22, M.accent], [0.21, 2.84, -0.42, M.paint], [0.26, 2.75, -0.62, M.accent]].forEach(([y, z, rx, mat], k) => {
-                const el = add(new THREE.BoxGeometry(0.72 - k * 0.06, 0.02, 0.2), mat, s * (0.62 + k * 0.03), y, z); el.rotation.x = rx; el.rotation.z = -s * 0.06 * (k + 1);
+                const el = W(add(new THREE.BoxGeometry(0.72 - k * 0.06, 0.02, 0.2), mat, s * (0.62 + k * 0.03), y, z), s, 'flap'); el.rotation.x = rx; el.rotation.z = -s * 0.06 * (k + 1);
                 if (k === 0) flaps.push(el);
             });
-            add(new THREE.BoxGeometry(0.025, 0.3, 0.62), M.carbon, s * 1.0, 0.2, 2.9);
-            add(new THREE.BoxGeometry(0.03, 0.04, 0.62), M.accent, s * 1.0, 0.36, 2.9);
+            W(add(new THREE.BoxGeometry(0.025, 0.3, 0.62), M.carbon, s * 1.0, 0.2, 2.9), s, 'tip');
+            W(add(new THREE.BoxGeometry(0.03, 0.04, 0.62), M.accent, s * 1.0, 0.36, 2.9), s, 'tip');
             // suportes do bico até a asa
             add(new THREE.BoxGeometry(0.02, 0.14, 0.2), M.carbon, s * 0.08, 0.16, 2.98);
             // suspensão dianteira e traseira (braços e tirantes de carbono)
@@ -231,7 +234,7 @@ export function createCar(opts = {}) {
             for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(0.015, 0.16, 0.42), M.carbon, k * 0.18, 0.16, -2.3);
             add(new THREE.BoxGeometry(0.16, 0.12, 0.03), M.red, 0, 0.36, -2.61);
             // quarto plano na asa dianteira
-            for (const s of [1, -1]) { const e4 = add(new THREE.BoxGeometry(0.5, 0.02, 0.16), M.paint, s * 0.7, 0.31, 2.68); e4.rotation.x = -0.8; }
+            for (const s of [1, -1]) { const e4 = W(add(new THREE.BoxGeometry(0.5, 0.02, 0.16), M.paint, s * 0.7, 0.31, 2.68), s, 'flap'); e4.rotation.x = -0.8; }
         }
     }
     const flaps = [];
@@ -264,10 +267,10 @@ export function createCar(opts = {}) {
         // cockpit (abertura) e encosto
         add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.645, 0.32);
         // asa dianteira
-        add(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.carbon, 0, 0.11, 2.92);
+        for (const s of [1, -1]) W(add(new THREE.BoxGeometry(0.95, 0.03, 0.42), M.carbon, s * 0.475, 0.11, 2.92), s, 'main');
         for (const s of [1, -1]) {
-            const fl = add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84); fl.rotation.x = -0.25; flaps.push(fl);
-            add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9);
+            const fl = W(add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84), s, 'flap'); fl.rotation.x = -0.25; flaps.push(fl);
+            W(add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9), s, 'tip');
         }
         // asa traseira
         add(new THREE.BoxGeometry(1.0, 0.04, 0.34), M.accent, 0, 0.92, -2.38);
@@ -439,8 +442,16 @@ export function createCar(opts = {}) {
     return {
         redMat: M.red,
         eyeY: modern ? 1.04 : 0.93,   // altura dos olhos do piloto (câmera do cockpit)
-        // asa dianteira quebrada: some um lado do flap, depois os dois
-        setDamage(d) { if (flaps.length) { flaps[0].visible = d < 0.45; flaps[1].visible = d < 0.8; } },
+        // asa dianteira quebrando aos poucos: primeiro a placa da ponta de um lado, depois os flaps e a metade
+        // da asa daquele lado, depois os flaps do outro lado e, destruída, a asa inteira
+        setDamage(d) {
+            if (!this.dmgSide) this.dmgSide = Math.random() < 0.5 ? 1 : -1;
+            const a = wing[this.dmgSide > 0 ? 1 : '-1'], b = wing[this.dmgSide > 0 ? '-1' : 1];
+            const show = (arr, on) => arr.forEach((m) => { m.visible = on; });
+            show(a.tip, d < 0.2); show(a.flap, d < 0.4); show(a.main, d < 0.55);
+            show(b.flap, d < 0.75); show(b.tip, d < 0.9); show(b.main, d < 0.9);
+            if (d < 0.05) this.dmgSide = 0;   // consertado nos boxes: o próximo dano sorteia o lado de novo
+        },
         setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
         // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora
         setHaloView(mode) {
@@ -454,6 +465,7 @@ export function createCar(opts = {}) {
             }
             pillar.castShadow = halo.castShadow = true;
         },
+        get lowOn() { return isLow; },
         setLow(on) {
             if (on === isLow || ghost) return;
             isLow = on; low.visible = on; body.visible = !on;

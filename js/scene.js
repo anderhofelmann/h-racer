@@ -1,6 +1,8 @@
 // H-Racer — o mundo em 3D: céu, luz, pista, zebras, grama, barreiras, arquibancada e árvores
 // Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
 import * as THREE from './vendor/three.module.min.js';
+import { pitLaneOf } from './race.js';
+import { TEAMS } from './ai.js';
 import { STEP } from './track.js';
 
 // texturas feitas no navegador (sem arquivos de imagem)
@@ -98,6 +100,38 @@ export function buildWorld(track, renderer, settings) {
         pit.receiveShadow = true; scene.add(pit);
         const lines = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
         for (const o of [pa, pb]) scene.add(new THREE.Mesh(ribbon(track, o + 0.12, o - 0.12, { filter: inPit, yA: 0.03, yB: 0.03 }), lines));
+    }
+    // garagens de cada equipe e as vagas pintadas na área de trabalho dos boxes
+    {
+        const P = pitLaneOf(track), dark = new THREE.MeshStandardMaterial({ color: 0x2a2e36, roughness: 0.8 }), floorM = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.9 });
+        const put = (mesh, s, lat, y, yawExtra = 0) => {
+            const i = ((Math.round(s / 2) % track.n) + track.n) % track.n;
+            mesh.position.set(track.x[i] + track.leftX(i) * lat, track.y[i] + y, track.z[i] + track.leftZ(i) * lat);
+            mesh.rotation.y = track.heading[i] + yawExtra; scene.add(mesh); return mesh;
+        };
+        TEAMS.forEach((team, t) => {
+            const s = P.boxOf(t), col = new THREE.Color(team.paint), acc = new THREE.Color(team.accent);
+            // vaga no chão: retângulo com as cores da equipe
+            const mg = new THREE.PlaneGeometry(2.6, 6.2); mg.rotateX(-Math.PI / 2);
+            const mark = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+            put(mark, s, P.boxLat, 0.03);
+            if (track.street) return;   // no circuito de rua não há espaço para garagens
+            // garagem: fundo, paredes, teto e placa com o nome da equipe, aberta para a faixa
+            const g = new THREE.Group(), depth = 5, wid = P.boxGap - 1, base = P.boxLat - 2.4;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(wid, 4, 0.3), dark); back.position.set(0, 2, -depth); g.add(back);
+            for (const sx of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, depth), dark); w.position.set(sx * wid / 2, 2, -depth / 2); g.add(w); }
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.4, 0.3, depth + 0.6), dark); roof.position.set(0, 4.1, -depth / 2 + 0.3); g.add(roof);
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(wid, 0.05, depth), floorM); floor.position.set(0, 0.02, -depth / 2); g.add(floor);
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(wid - 0.2, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: acc })); stripe.position.set(0, 1.0, -depth + 0.2); g.add(stripe);
+            const sign = canvasTex(512, 96, (x, w, h) => { x.fillStyle = team.paint; x.fillRect(0, 0, w, h); x.fillStyle = team.accent; x.fillRect(0, h - 12, w, 12); x.fillStyle = '#ffffff'; x.font = 'italic 800 56px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(team.name.toUpperCase(), w / 2, h / 2 - 4); }, false);
+            const sm = new THREE.Mesh(new THREE.PlaneGeometry(wid - 0.4, 1.0), new THREE.MeshBasicMaterial({ map: sign })); sm.position.set(0, 3.5, 0.32); g.add(sm);
+            // a garagem fica de frente para a faixa (do lado direito da pista)
+            const i = ((Math.round(s / 2) % track.n) + track.n) % track.n;
+            g.position.set(track.x[i] + track.leftX(i) * base, track.y[i], track.z[i] + track.leftZ(i) * base);
+            g.rotation.y = track.heading[i] + Math.PI / 2;   // aberta para a faixa, fundo longe da pista
+            g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+            scene.add(g);
+        });
     }
     // faixas brancas das bordas
     const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });

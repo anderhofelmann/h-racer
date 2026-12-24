@@ -77,6 +77,8 @@ export class Track {
             }
             raw[0][i] = Math.max(minD, Math.min(this.wall, 0.8 * rL));
             raw[1][i] = Math.max(minD, Math.min(this.wall, 0.8 * rR));
+            // autódromo: na área das garagens (do lado direito, junto à reta) o muro fica mais longe
+            if (!this.street) { const s = i * 2, L = N * 2; if (s > L - 120 || s < 230) raw[1][i] = half + 25; }
         }
         // suaviza para a barreira não fazer degraus
         this.wallSide = raw.map((a) => {

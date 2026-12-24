@@ -183,7 +183,7 @@ export class Engineer {
         switch (ev.type) {
             case 'largada': this.flags.startPos = p.pos; setTimeout(() => this.startReport(), 7000); break;
             case 'volta': if (me) this.lapReport(ev); break;
-            case 'dano': this.say(ev.damage > 0.55 ? `Avaria grande na asa dianteira, ${this.name}! Venha para o box, aperte B.` : 'Tocou a asa dianteira. O carro vai sair de frente, mas dá para seguir. Se piorar, a gente troca no box.', { key: 'dano', cooldown: 8, prio: 3 }); break;
+            case 'dano': if (me) this.say(ev.damage > 0.55 ? `Avaria grande na asa dianteira, ${this.name}! Venha para o box, aperte B.` : 'Tocou a asa dianteira. O carro vai sair de frente, mas dá para seguir. Se piorar, a gente troca no box.', { key: 'dano', cooldown: 8, prio: 3 }); break;
             case 'aviso': if (me) this.say(ev.n >= 2 ? `Cuidado com os limites de pista, ${this.name}. Mais um aviso e vem punição.` : 'Aviso de limite de pista. Mantenha as quatro rodas dentro.', { key: 'aviso', cooldown: 10, prio: 2 }); break;
             case 'punicao': if (me) this.say(`Punição de cinco segundos por limites de pista. Temos que abrir esse tempo na frente.`, { prio: 3 }); break;
             case 'box-entrada': if (me) this.say(pick(['Limitador ligado, entrando nos boxes.', 'Na faixa dos boxes. Mecânicos prontos.']), { prio: 2 }); break;
