@@ -234,7 +234,7 @@ export class Car {
             const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1);   // env.grip: pista molhada
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
-            const Ba = s.pacB * alpha;
+            const Ba = s.pacB * (front ? 1 : 3.0) * alpha;   // pneus traseiros (mais largos) bem mais rígidos de lado: a traseira acompanha a trajetória e o carro gira em volta dela
             let fyT = -D * Math.sin(s.pacC * Math.atan(Ba - 0.6 * (Ba - Math.atan(Ba))));
             // longitudinal pedido nesta roda
             let fxReq = 0;
