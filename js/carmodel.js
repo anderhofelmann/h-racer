@@ -338,8 +338,8 @@ export function createCar(opts = {}) {
     const numMat = new THREE.MeshStandardMaterial({ map: numberPlate(opts.number ?? 7, '#' + accentC.getHexString() === '#ffffff' ? '#15181D' : '#15181D'), transparent: true, opacity: ghost ? 0.3 : 1, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
     const plate = (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), numMat);
     const nose = plate(0.27, 0.215);
-    nose.rotation.x = -Math.PI / 2 + (modern ? 0.2 : 0.17);   // lê certo para quem vê o carro de frente
-    if (modern) nose.position.set(0, 0.582, 1.66); else nose.position.set(0, 0.488, 1.72);
+    nose.rotation.x = -Math.PI / 2 + (modern ? 0.145 : 0.17);   // inclinação do bico; lê certo para quem vê o carro de frente
+    if (modern) nose.position.set(0, 0.612, 1.66); else nose.position.set(0, 0.488, 1.72);   // nos modernos, por cima da faixa de pintura do bico
     body.add(nose);
     for (const s of [1, -1]) {
         const side = plate(0.24, 0.19);
