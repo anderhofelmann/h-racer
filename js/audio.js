@@ -70,11 +70,23 @@ export class Sound {
             o.connect(g).connect(this.engDrive); o.start();
             return { o, mul, g, base: gain };
         };
+        // ronco: uma oitava abaixo (e mais uma), grave e "irregular", por fora do filtro principal
+        this.roarBus = c.createGain(); this.roarBus.gain.value = 0;
+        const roarLp = c.createBiquadFilter(); roarLp.type = 'lowpass'; roarLp.frequency.value = 320; roarLp.Q.value = 1.6;
+        const roarDrive = shaper(3.2);
+        roarDrive.connect(roarLp).connect(this.roarBus).connect(this.bus.motor);
+        this.roarLfo = c.createOscillator(); this.roarLfo.type = 'sine'; this.roarLfo.frequency.value = 31;
+        this.roarAm = c.createGain(); this.roarAm.gain.value = 0.35;
+        this.roarLfo.connect(this.roarAm).connect(this.roarBus.gain); this.roarLfo.start();
+        this.roar = [[0.5, 0.7, 'custom'], [0.25, 0.45, 'sawtooth']].map(([mul, g, w]) => {
+            const o = c.createOscillator(); if (w === 'custom') o.setPeriodicWave(this.engineWave); else o.type = w;
+            const gg = c.createGain(); gg.gain.value = g; o.connect(gg).connect(roarDrive); o.start(); return { o, mul };
+        });
         this.layers = [
             layer('custom', 1, 0.55),          // explosões (ordem 3 do virabrequim)
             layer('custom', 1, 0.35, 9),       // cópia levemente desafinada: engrossa
             layer('triangle', 0.5, 0.45),      // grave do virabrequim (corpo)
-            layer('sawtooth', 2, 0.16, -6),    // rasgado de alta
+            layer('sawtooth', 2, 0.07, -6),    // rasgado de alta (baixo: era o que cansava)
             layer('square', 0.25, 0.12),       // "batida" bem grave em baixa rotação
         ];
         // escapamento: ruído com ressonância que acompanha o giro
@@ -84,8 +96,10 @@ export class Sound {
         this.turboG = c.createGain(); this.turboG.gain.value = 0;
         this.turbo.connect(this.turboG).connect(this.bus.motor); this.turbo.start();
         // pneus, freio, vento, zebra e grama
-        this.squeal = noise('bandpass', 1300, 9);
-        this.brakeHum = noise('bandpass', 700, 2.2);
+        this.squeal = noise('bandpass', 1300, 3.5);
+        this.squeal2 = noise('bandpass', 2600, 5);   // harmônico do chiado (pneu cantando)
+        this.brakeHum = noise('bandpass', 700, 1.2);
+        this.brakeHiss = noise('highpass', 3500, 0.7);   // chiado dos discos de carbono
         this.wind = noise('lowpass', 700, 0.5);
         this.grass = noise('lowpass', 160, 0.8);
         // zebra: batidas no ritmo das faixas (um "tremor" modulado)
@@ -161,7 +175,7 @@ export class Sound {
     update(car, throttle, paused) {
         if (!this.ctx) return;
         const t = this.ctx.currentTime, k = 0.035;
-        const quiet = [this.engBus, this.squeal.g, this.wind.g, this.grass.g, this.kerb.g, this.brakeHum.g, this.turboG, this.kerbThumpG];
+        const quiet = [this.engBus, this.roarBus, this.brakeHiss.g, this.squeal2.g, this.squeal.g, this.wind.g, this.grass.g, this.kerb.g, this.brakeHum.g, this.turboG, this.kerbThumpG];
         if (paused) { for (const g of quiet) g.gain.setTargetAtTime(0, t, 0.05); this.kerbDepth.gain.setTargetAtTime(0, t, 0.05); this.othersUpdate([]); return; }
         const rpm = car.rpm, v = car.speed, thr = clamp(throttle, 0, 1), load = 0.35 + 0.65 * thr;
         const f = rpm / 60 * 3;
@@ -172,7 +186,10 @@ export class Sound {
             const lowBoost = l.mul <= 0.5 ? 1.25 - rpm / 16000 : 0.7 + thr * 0.5;
             l.g.gain.setTargetAtTime(l.base * lowBoost, t, k);
         }
-        this.engLow.frequency.setTargetAtTime(700 + 3400 * thr + rpm * 0.28, t, k);
+        this.engLow.frequency.setTargetAtTime(520 + 2300 * thr + rpm * 0.17, t, k);
+        for (const r of this.roar) r.o.frequency.setTargetAtTime(f * r.mul * wob, t, 0.012);
+        this.roarBus.gain.setTargetAtTime(0.42 + 0.3 * thr, t, k);
+        this.roarLfo.frequency.setTargetAtTime(18 + rpm / 400, t, 0.1);
         this.engBody.frequency.setTargetAtTime(120 + rpm * 0.012, t, 0.1);
         this.engBus.gain.setTargetAtTime(0.16 + 0.22 * load * (0.6 + rpm / 30000), t, k);
         this.exhaust.filt.frequency.setTargetAtTime(f * 2.1, t, 0.02);
@@ -195,12 +212,17 @@ export class Sound {
         let slip = 0, onGrass = 0, onKerb = 0;
         for (const tr of car.tires) {
             if (tr.surface === 'grama') onGrass++;
-            else { slip += Math.max(0, tr.slip - 0.55) + (tr.lock ? 0.6 : 0); if (tr.surface === 'zebra') onKerb++; }
+            else { slip += Math.max(0, tr.slip - 0.45) * 1.4 + (tr.lock ? 0.8 : 0) + (tr.abs ? 0.45 : 0) + (tr.spin ? 0.5 : 0); if (tr.surface === 'zebra') onKerb++; }
         }
-        this.squeal.g.gain.setTargetAtTime(Math.min(0.4, slip * 0.25) * Math.min(1, v / 8), t, 0.04);
+        const scrub = Math.max(0, Math.abs(car.gLat || 0) - 2.0) * 0.12;   // pneu no limite numa curva rápida: chiado leve
+        const sq = Math.min(1.1, slip * 0.55 + scrub) * Math.min(1, v / 8);
+        this.squeal.g.gain.setTargetAtTime(sq, t, 0.04);
+        this.squeal2.g.gain.setTargetAtTime(sq * 0.45, t, 0.04);
+        this.squeal2.filt.frequency.setTargetAtTime(2000 + v * 12, t, 0.1);
         this.squeal.filt.frequency.setTargetAtTime(1000 + v * 7, t, 0.1);
         const brk = clamp(car.brakeIn || 0, 0, 1);
-        this.brakeHum.g.gain.setTargetAtTime(brk * Math.min(1, v / 40) * 0.22, t, 0.04);
+        this.brakeHum.g.gain.setTargetAtTime(brk * Math.min(1, v / 30) * 0.6, t, 0.03);
+        this.brakeHiss.g.gain.setTargetAtTime(brk * Math.min(1, v / 30) * 0.12, t, 0.03);
         this.brakeHum.filt.frequency.setTargetAtTime(420 + v * 4, t, 0.1);
         this.wind.g.gain.setTargetAtTime(Math.min(0.28, v * v * 0.000028), t, 0.1);
         // zebra: tremor no ritmo das faixas (2,5 m cada); grama: ronco grave e irregular

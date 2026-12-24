@@ -249,9 +249,10 @@ export class Car {
             if (Math.abs(fxReq) > fxMax) {
                 const braking = fxReq * dir < 0;
                 const helped = braking ? as.abs : as.tc;
-                if (helped) fx = Math.sign(fxReq) * fxMax * 0.97;     // ajuda segura no limite
+                if (helped) { fx = Math.sign(fxReq) * fxMax * 0.97; t.abs = braking; }   // ajuda segura no limite (o ABS trabalhando faz o pneu chiar)
                 else { fx = Math.sign(fxReq) * Math.min(Math.abs(fxReq), D * 0.92); slipping = true; }
             }
+            if (Math.abs(fxReq) <= fxMax) t.abs = false;
             t.lock = slipping && fxReq * dir < 0;
             t.spin = slipping && fxReq * dir > 0;
             if (slipping) fyT *= 0.45;                              // roda travada ou patinando perde a lateral
