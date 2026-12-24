@@ -7,6 +7,10 @@
 
 Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
+| Câmera atrás | Cockpit |
+|---|---|
+| ![Câmera atrás do carro](docs/atras.png) | ![Câmera no cockpit](docs/cockpit.png) |
+
 ## O que já tem (etapa 1)
 
 - **Física de verdade, a 240 passos por segundo:**
