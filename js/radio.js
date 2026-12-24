@@ -207,6 +207,17 @@ export class Engineer {
                 break;
             case 'roda-aviso': if (me) this.say(`${this.name}, a suspensão quebrada não vai aguentar muito. Se continuar, a roda vai soltar. Box, aperte B!`, { key: 'roda', cooldown: 10, prio: 3 }); break;
             case 'roda-solta': if (me) this.say('Perdemos a roda! O carro vai ficar muito instável. Devagar até o box, sem forçar.', { prio: 3 }); else this.say(`${ev.entity.driver.name} perdeu uma roda, cuidado com a roda solta na pista!`, { key: 'roda-ai', cooldown: 8, prio: 2 }); break;
+            case 'investigacao': this.say(`Os comissários estão investigando o toque com ${(ev.a === p ? ev.b : ev.a).driver.name}. Vamos aguardar a decisão.`, { key: 'investigacao', cooldown: 10, prio: 2 }); break;
+            case 'decisao': {
+                const e = ev.entity, o = ev.other;
+                let txt;
+                if (ev.verdict === 'nada') txt = 'Decisão dos comissários: incidente de corrida, sem punição.';
+                else if (e === p && ev.verdict === 'tempo') txt = ev.intentional ? `Os comissários entenderam que foi de propósito, ${this.name}: dez segundos de punição e advertência. Mais uma e é bandeira preta.` : `Recebemos ${ev.secs} segundos de punição por causar a colisão com ${o.driver.name}. Vamos tentar abrir esse tempo.`;
+                else if (e === p) txt = `Bandeira preta, ${this.name}. Fomos desclassificados por direção perigosa. Traga o carro para a beira da pista.`;
+                else if (ev.verdict === 'tempo') txt = `${e.driver.name} levou ${ev.secs} segundos de punição pela batida em você.`;
+                else txt = `${e.driver.name} foi desclassificado pela batida em você.`;
+                this.say(txt, { prio: 3 });
+            } break;
             case 'quebra': if (!me) this.say(`${ev.entity.driver.name} está com problema de ${ev.reason}, perdendo muito ritmo.${ev.entity.pos > p.pos ? '' : ' Pode ser a nossa chance de ganhar posição.'}`, { key: 'quebra', cooldown: 8, prio: 2 }); break;
             case 'abandono': if (!me) this.say(`${ev.entity.driver.name} abandonou: ${ev.reason}. Encostou fora da pista, cuidado ao passar.`, { key: 'abandono', cooldown: 8, prio: 2 }); break;
             case 'rodada': if (!me) { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; if (ds < 700) this.say(`${ev.entity.driver.name} rodou logo à frente, atenção!`, { key: 'rodada', cooldown: 6, prio: 3 }); } break;

@@ -111,6 +111,17 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Comissários de prova
+
+Toda batida entre carros com você envolvido (a partir de uns 25 km/h de diferença) fica **sob investigação** dos comissários, que analisam o instante do contato: quem estava rodado, quem acertou a traseira de quem, quem jogou o carro para o lado do outro e se o culpado freou ou acelerou. Alguns segundos depois sai a decisão, na tela e no rádio:
+
+- **sem punição**: incidente de corrida;
+- **+5 s** por causar a colisão, **+10 s** se o outro carro ficou danificado;
+- **+10 s e advertência** se a manobra foi intencional (jogar o carro de lado sem frear, ou acertar a traseira acelerando);
+- **bandeira preta (desclassificação)** se a manobra intencional destruiu o outro carro, se houver uma segunda manobra intencional depois da advertência, ou depois de quatro colisões causadas.
+
+Vale também para os adversários que batem em você. As punições de tempo entram no resultado final; quem é desclassificado sai da prova e não pontua.
+
 ### Adversários que quebram, rodam e abandonam
 
 Os adversários também têm problemas, numa média de um abandono por corrida de 5 voltas:

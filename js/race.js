@@ -199,9 +199,10 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            if (!ents[a].pit && !ents[b].pit && !(ents[a].out && this.time - ents[a].outT > 1.2) && !(ents[b].out && this.time - ents[b].outT > 1.2)) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7, { ...wa, other: ents[b] }); this.hurt(ents[b], v, 7, { ...wb, other: ents[a] }); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit && !(ents[a].out && this.time - ents[a].outT > 1.2) && !(ents[b].out && this.time - ents[b].outT > 1.2)) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.noteContact(ents[a], ents[b], v, wa, wb); this.hurt(ents[a], v, 7, { ...wa, other: ents[b] }); this.hurt(ents[b], v, 7, { ...wb, other: ents[a] }); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
+        this.stewards();
         // esforço do motor do jogador: avisos pelo rádio quando passa dos limites
         { const pc = this.player.car, sv = pc.engStress || 0, ls = this.lastStress || 0;
           if (sv > 0.45 && ls <= 0.45) this.events.push({ type: 'motor-esforco', level: 1, entity: this.player });
@@ -319,6 +320,67 @@ export class Race {
         if (!e.isPlayer && d.susp[wi] >= 0.9 && e.failAt == null && this.mode === 'corrida') { e.failAt = 0; e.failType = 'suspensão quebrada na batida'; }
         if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }
     }
+    // ── comissários: toques com o jogador envolvido são investigados e podem ser punidos ──
+    noteContact(a, b, v, wa, wb) {
+        if (this.mode !== 'corrida' || this.phase !== 'running' || (!a.isPlayer && !b.isPlayer) || a.out || b.out || a.pit || b.pit) return;
+        this.incidents = this.incidents || [];
+        let inc = this.incidents.find((x) => !x.decided && ((x.a === a && x.b === b) || (x.a === b && x.b === a)) && this.time - x.t < 2.5);
+        if (inc) { inc.v = Math.max(inc.v, v); return; }
+        if (v < 7) return;   // toque leve de disputa não é investigado
+        // o que os comissários olham no primeiro instante do contato
+        const look = (x, w, y) => {
+            let dy = x.car.yaw - this.track.heading[x.idx]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+            const [vx, vz] = x.car.worldVel(), dx = y.car.x - x.car.x, dz = y.car.z - x.car.z, d = Math.hypot(dx, dz) || 1;
+            const cmd = x.cmd || {};
+            return { spun: Math.abs(dy) > 0.6 || x.car.vx < 10, approach: (vx * dx + vz * dz) / d - 0 * 0, rearEnd: w.lon > 0 && w.nf > 0.6, lateral: Math.abs(w.nl) > Math.abs(w.nf) * 1.2,
+                steerInto: (w.nl > 0 && (cmd.steer || 0) < -0.25) || (w.nl < 0 && (cmd.steer || 0) > 0.25), brake: cmd.brake || 0, throttle: cmd.throttle || 0,
+                dmgBefore: (y.car.dmg.front + y.car.dmg.rear + y.car.dmg.susp.reduce((s, q) => s + q, 0)) };
+        };
+        // velocidade de aproximação de cada um (relativa ao outro)
+        const A = look(a, wa, b), B = look(b, wb, a), [avx, avz] = a.car.worldVel(), [bvx, bvz] = b.car.worldVel();
+        const nx = (b.car.x - a.car.x), nz = (b.car.z - a.car.z), nd = Math.hypot(nx, nz) || 1;
+        A.approach = (avx * nx + avz * nz) / nd; B.approach = -(bvx * nx + bvz * nz) / nd;
+        inc = { a, b, A, B, v, t: this.time, decideAt: this.time + 7 + Math.random() * 5, decided: false };
+        this.incidents.push(inc);
+        this.events.push({ type: 'investigacao', a, b });
+    }
+    stewards() {
+        if (!this.incidents) return;
+        for (const inc of this.incidents) {
+            if (inc.decided || this.time < inc.decideAt) continue;
+            inc.decided = true;
+            const { a, b, A, B, v } = inc;
+            // quem causou: quem bateu na traseira do outro, ou quem jogou o carro para cima do outro no lado a lado
+            let guilty = null, other = null, G = null;
+            if (A.spun && !B.spun) { guilty = null; }
+            else if (B.spun && !A.spun) { guilty = null; }
+            else if (A.rearEnd && !B.rearEnd) { guilty = a; other = b; G = A; }
+            else if (B.rearEnd && !A.rearEnd) { guilty = b; other = a; G = B; }
+            else if (A.approach > B.approach + 1.5) { guilty = a; other = b; G = A; }
+            else if (B.approach > A.approach + 1.5) { guilty = b; other = a; G = B; }
+            const damagedAny = guilty && (((guilty === a ? b : a).car.dmg.front + (guilty === a ? b : a).car.dmg.rear + (guilty === a ? b : a).car.dmg.susp.reduce((s, q) => s + q, 0)) - (guilty === a ? B : A).dmgBefore > 0.2);
+            if (!guilty || (v < 8 && !damagedAny)) { this.events.push({ type: 'decisao', entity: a.isPlayer ? a : b, other: a.isPlayer ? b : a, verdict: 'nada' }); continue; }
+            const O = guilty === a ? B : A;
+            const damaged = (other.car.dmg.front + other.car.dmg.rear + other.car.dmg.susp.reduce((s, q) => s + q, 0)) - O.dmgBefore > 0.2 || other.out === 'acidente';
+            // intencional: jogou o carro de propósito (volante para o lado do outro, aproximação lateral forte, sem frear)
+            // ou acertou a traseira em alta velocidade acelerando
+            const intentional = (G.lateral && G.steerInto && G.approach > 3.5 && G.brake < 0.1) || (G.rearEnd && v > 14 && G.brake < 0.05 && G.throttle > 0.7);
+            guilty.faults = (guilty.faults || 0) + 1;
+            let verdict, secs = 0;
+            if ((intentional && (other.out === 'acidente' || guilty.intentional)) || guilty.faults >= 4) verdict = 'dsq';
+            else if (intentional) { verdict = 'tempo'; secs = 10; guilty.intentional = true; }
+            else { verdict = 'tempo'; secs = damaged ? 10 : 5; }
+            if (verdict === 'tempo') guilty.penalty += secs;
+            else this.disqualify(guilty);
+            this.events.push({ type: 'decisao', entity: guilty, other, verdict, secs, intentional, repeated: guilty.faults >= 4 });
+        }
+    }
+    disqualify(e) {
+        if (e.out) return;
+        if (e.isPlayer) { e.out = 'desclassificado'; e.outT = this.time; e.outProgress = e.progress; e.boxReq = false; }
+        else { e.failAt = 0; e.failType = 'desclassificado'; }   // adversário: bandeira preta, encosta e sai
+    }
+
     // adversário com problema: quebra mecânica (perde ritmo, encosta e abandona) ou erro de pilotagem (roda)
     aiTrouble(e, cmd) {
         const tr = this.track, c = e.car;
@@ -328,7 +390,7 @@ export class Race {
             const side = e.lat >= 0 ? 1 : -1;
             e.failing = { t: 0, latT: side * Math.min(tr.wallAt(e.idx, side) - 1.4, half + (tr.street ? 1.6 : 3.2)) };
             if (e.failType === 'motor') c.dmg.engine = Math.max(c.dmg.engine, 0.85);
-            this.events.push({ type: 'quebra', entity: e, reason: e.failType });
+            if (e.failType !== 'desclassificado') this.events.push({ type: 'quebra', entity: e, reason: e.failType });
         }
         if (e.failing) {
             const f = e.failing; f.t += DT;

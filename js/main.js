@@ -244,6 +244,8 @@ function handleEvents() {
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
         else if (ev.type === 'acidente') crashEvent(ev);
         else if (ev.type === 'roda-solta') looseWheel(ev);
+        else if (ev.type === 'investigacao') toast('COMISSÁRIOS · incidente entre ' + ev.a.driver.name + ' e ' + ev.b.driver.name + ' sob investigação', 4);
+        else if (ev.type === 'decisao') stewardsDecision(ev);
         else if (ev.type === 'roda-aviso' && ev.entity.isPlayer) toast('A SUSPENSÃO NÃO VAI AGUENTAR · vá para os boxes (B) antes que a roda se solte', 5);
         else if (ev.type === 'quebra') toast(ev.entity.driver.name + ' com problema de ' + ev.reason + ', perdendo ritmo', 4);
         else if (ev.type === 'abandono') toast('ABANDONO · ' + ev.entity.driver.name + ' (' + ev.reason + ')', 4);
@@ -495,6 +497,7 @@ function showResults() {
         let time;
         const pen = e.penalty ? ` <small style="color:#FF8A5C">(+${e.penalty} s)</small>` : '';
         if (k === 0) time = fmt(e.finishTime + e.penalty) + pen;
+        else if (e.out === 'desclassificado') time = '<span style="color:#FF8A80">DESCLASSIFICADO</span>';
         else if (e.out) time = '<span style="color:#FF8A80">ABANDONO · ' + e.out + '</span>';
         else if (e.finished && e.finishLaps < leader.finishLaps) { const n = leader.finishLaps - e.finishLaps; time = '+' + n + (n > 1 ? ' voltas' : ' volta') + pen; }
         else if (e.finished) time = fmt(e.finishTime + e.penalty - leader.finishTime - leader.penalty, true) + pen;
@@ -1037,6 +1040,25 @@ function replayFrame(dt) {
     renderer.render(scene, camera);
 }
 
+// ── decisão dos comissários ──
+function stewardsDecision(ev) {
+    const e = ev.entity, o = ev.other;
+    if (ev.verdict === 'nada') { toast('COMISSÁRIOS · incidente de corrida, sem punição', 4); return; }
+    if (ev.verdict === 'tempo') { toast('COMISSÁRIOS · ' + e.driver.name + ': +' + ev.secs + ' s por ' + (ev.intentional ? 'manobra intencional contra ' : 'causar colisão com ') + o.driver.name, 5); return; }
+    toast('BANDEIRA PRETA · ' + e.driver.name + ' desclassificado por ' + (ev.repeated ? 'causar colisões seguidas' : 'jogar o carro de propósito em ' + o.driver.name), 6);
+    if (e.isPlayer) {
+        const box = $('acidente');
+        box.querySelector('.rotulo').textContent = 'BANDEIRA PRETA';
+        box.querySelector('h2').textContent = 'Você foi desclassificado';
+        const ps = box.querySelectorAll('p');
+        ps[0].innerHTML = ev.repeated ? 'Os comissários analisaram as imagens: você causou colisões <b>seguidas</b> nesta corrida. Por direção perigosa, você está fora da prova.'
+            : 'Os comissários analisaram as imagens e concluíram que a batida com <b>' + o.driver.name + '</b> foi <b>intencional</b>. Por direção perigosa, você está fora da prova.';
+        ps[1].textContent = 'A corrida continua sem você. Em instantes aparece o resultado final.';
+        box.classList.remove('escondido'); setTimeout(() => box.classList.add('escondido'), 9000);
+        st.resultsT = 9;
+    }
+}
+
 // ── roda que se solta: sai rolando e quicando ──
 const looseWheels = [];
 function looseWheel(ev) {
@@ -1081,6 +1103,11 @@ function crashEvent(ev) {
     st.rescue.start(e, () => { if (e.model) e.model.root.visible = false; });
     if (st.rec) e.crashRecT = st.rec.duration;   // instante do acidente no replay
     if (e.isPlayer) {
+        const box = $('acidente');
+        box.querySelector('.rotulo').textContent = 'BANDEIRA VERMELHA PARA VOCÊ'; box.querySelector('h2').textContent = 'Sua corrida acabou';
+        const ps = box.querySelectorAll('p');
+        ps[0].innerHTML = 'O carro sofreu <b>dano irrecuperável</b> no acidente. A equipe de resgate chegou em seguida: você foi retirado do carro com <b>lesões no corpo</b> e levado ao centro médico do circuito para exames.';
+        ps[1].textContent = 'A corrida continua sem você. Em instantes aparece o resultado final, com o seu abandono.';
         // primeiro o piloto vê a batida; depois o aviso
         setTimeout(() => { if (st.race && st.race.player === e) $('acidente').classList.remove('escondido'); }, 2500);
         setTimeout(() => $('acidente').classList.add('escondido'), 11000);
