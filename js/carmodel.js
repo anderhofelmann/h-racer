@@ -388,6 +388,26 @@ export function createCar(opts = {}) {
         low.visible = false;
         root.add(low);
     }
+    // bico um pouco mais curto: tudo o que fica à frente do eixo dianteiro (z > 1,9) chega mais perto das rodas
+    {
+        const z0 = 1.9, tip = modern ? 2.97 : 2.87, k = (tip - z0) / ((modern ? 3.26 : 3.02) - z0), v = new THREE.Vector3();
+        body.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();
+        const all = []; body.traverse((m) => all.push(m));   // lista antes de mexer (a remoção muda a árvore)
+        all.forEach((m) => {
+            if (!m.isMesh || !m.geometry || m.parent === wheelGroup) return;
+            const g = m.geometry, pos = g.attributes.position, toBody = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+            let reach = false;
+            for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(toBody); if (v.z > z0) { reach = true; break; } }
+            if (!reach || m.children.length) return;
+            const geo = g.clone(); geo.applyMatrix4(toBody);
+            const p = geo.attributes.position;
+            for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z > z0) p.setZ(i, z0 + (z - z0) * k); }
+            p.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+            // a peça passa a ficar direto no corpo, já na posição final
+            m.geometry = geo; m.removeFromParent(); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); body.add(m);
+        });
+    }
     let spinAngle = 0, isLow = false;
     return {
         redMat: M.red,
