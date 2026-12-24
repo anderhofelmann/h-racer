@@ -1,0 +1,207 @@
+// H-Racer — pista: curva central suave, largura, relevo, zebras, superfícies,
+// barreiras, linha ideal e velocidade de referência. Sem dependências (testável no Node).
+// Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
+
+export const STEP = 2;               // metros entre amostras da linha central
+
+// pontos de controle: [x, z, altura]
+export const TRACKS = {
+    'serra-alta': {
+        name: 'Circuito Serra Alta',
+        width: 13,
+        points: [
+            [0, 0, 0], [450, 0, 0], [900, 0, 2], [1080, -30, 4], [1150, -150, 6], [1090, -265, 8], [950, -310, 10],
+            [830, -360, 12], [790, -470, 15], [840, -590, 18], [960, -690, 20], [1030, -800, 18], [990, -910, 15],
+            [880, -950, 13], [790, -890, 12], [700, -790, 10], [520, -760, 8], [300, -770, 6], [120, -800, 5],
+            [20, -760, 6], [-40, -670, 8], [-170, -610, 10], [-310, -580, 11], [-390, -480, 10], [-360, -350, 8],
+            [-250, -280, 6], [-200, -170, 4], [-260, -80, 2], [-180, -10, 1],
+        ],
+        drs: [[60, 820]],      // zonas de asa móvel (metros desde a largada)
+        startOffset: -160,     // o carro começa antes da linha (volta lançada)
+    },
+};
+
+function catmull(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+
+export class Track {
+    constructor(id) {
+        const def = TRACKS[id];
+        this.id = id; this.def = def; this.name = def.name;
+        this.width = def.width;
+        this.kerb = 1.4;              // largura da zebra
+        this.wall = def.width / 2 + 14; // barreira a partir do centro
+        this.build();
+        this.computeRacingLine();
+    }
+
+    build() {
+        const P = this.def.points, n = P.length;
+        // amostra fina da curva fechada
+        const fine = [];
+        for (let i = 0; i < n; i++) {
+            const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+            for (let k = 0; k < 60; k++) {
+                const t = k / 60;
+                fine.push([catmull(p0[0], p1[0], p2[0], p3[0], t), catmull(p0[1], p1[1], p2[1], p3[1], t), catmull(p0[2], p1[2], p2[2], p3[2], t)]);
+            }
+        }
+        // reamostra por distância
+        const xs = [], zs = [], ys = [];
+        let acc = 0, total = 0;
+        xs.push(fine[0][0]); zs.push(fine[0][1]); ys.push(fine[0][2]);
+        for (let i = 1; i <= fine.length; i++) {
+            const a = fine[i - 1], b = fine[i % fine.length];
+            const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            total += d;
+            let rest = d, f0 = 0;
+            while (acc + rest >= STEP) {
+                const need = STEP - acc;
+                f0 += need / d;
+                xs.push(a[0] + (b[0] - a[0]) * f0); zs.push(a[1] + (b[1] - a[1]) * f0); ys.push(a[2] + (b[2] - a[2]) * f0);
+                rest -= need; acc = 0;
+            }
+            acc += rest;
+        }
+        // o último ponto pode quase coincidir com o primeiro
+        if (Math.hypot(xs[xs.length - 1] - xs[0], zs[zs.length - 1] - zs[0]) < STEP * 0.6) { xs.pop(); zs.pop(); ys.pop(); }
+        this.n = xs.length;
+        this.length = this.n * STEP;
+        this.x = Float64Array.from(xs); this.z = Float64Array.from(zs); this.y = Float64Array.from(ys);
+        // direção (unitária), normal à esquerda, curvatura
+        const N = this.n;
+        this.tx = new Float64Array(N); this.tz = new Float64Array(N); this.curv = new Float64Array(N); this.heading = new Float64Array(N);
+        for (let i = 0; i < N; i++) {
+            const a = (i - 1 + N) % N, b = (i + 1) % N;
+            const dx = this.x[b] - this.x[a], dz = this.z[b] - this.z[a], l = Math.hypot(dx, dz);
+            this.tx[i] = dx / l; this.tz[i] = dz / l;
+            this.heading[i] = Math.atan2(this.tx[i], this.tz[i]);
+        }
+        for (let i = 0; i < N; i++) {
+            const a = (i - 2 + N) % N, b = (i + 2) % N;
+            let dh = this.heading[b] - this.heading[a];
+            while (dh > Math.PI) dh -= 2 * Math.PI;
+            while (dh < -Math.PI) dh += 2 * Math.PI;
+            this.curv[i] = dh / (4 * STEP);      // positivo = curva para a direita? (heading cresce = vira para +x)
+        }
+        // zebras onde há curva
+        this.hasKerb = new Uint8Array(N);
+        for (let i = 0; i < N; i++) {
+            let c = 0;
+            for (let k = -6; k <= 6; k++) c = Math.max(c, Math.abs(this.curv[(i + k + N) % N]));
+            this.hasKerb[i] = c > 1 / 260 ? 1 : 0;
+        }
+        // setores (terços) e zonas de asa móvel
+        this.sectors = [0, Math.round(N / 3), Math.round(2 * N / 3)];
+        this.drsIdx = (this.def.drs || []).map(([a, b]) => [Math.round(a / STEP), Math.round(b / STEP)]);
+    }
+
+    // normal à esquerda do sentido da pista (mão direita, y para cima)
+    leftX(i) { return this.tz[i]; }
+    leftZ(i) { return -this.tx[i]; }
+
+    // ponto mais perto (procura em volta de hint, ou na pista toda)
+    nearest(x, z, hint = -1) {
+        const N = this.n;
+        let best = 1e18, bi = 0;
+        if (hint < 0) {
+            for (let i = 0; i < N; i += 4) { const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2; if (d < best) { best = d; bi = i; } }
+            hint = bi;
+        }
+        best = 1e18;
+        for (let k = -40; k <= 40; k++) {
+            const i = (hint + k + N) % N;
+            const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+            if (d < best) { best = d; bi = i; }
+        }
+        // posição entre amostras e deslocamento lateral
+        const dx = x - this.x[bi], dz = z - this.z[bi];
+        const along = dx * this.tx[bi] + dz * this.tz[bi];
+        const lat = dx * this.leftX(bi) + dz * this.leftZ(bi);
+        const s = ((bi * STEP + along) % this.length + this.length) % this.length;
+        return { i: bi, s, lat };
+    }
+
+    heightAt(i, lat) { return this.y[i]; }
+
+    // superfície onde a roda está
+    surface(i, lat) {
+        const half = this.width / 2, a = Math.abs(lat);
+        if (a <= half) return SURF.asphalt;
+        if (a <= half + this.kerb) return this.hasKerb[i] ? SURF.kerb : SURF.asphalt;
+        if (a <= half + this.kerb + 2.5 && this.hasKerb[i]) return SURF.runoff;     // faixa de asfalto de escape nas curvas
+        return SURF.grass;
+    }
+
+    inDrs(i) { return this.drsIdx.some(([a, b]) => i >= a && i <= b); }
+
+    // inclinação na direção (dx, dz): subida em m/m
+    slope(i, dirX, dirZ) {
+        const N = this.n, a = (i - 3 + N) % N, b = (i + 3) % N;
+        const g = (this.y[b] - this.y[a]) / (6 * STEP);
+        return g * (dirX * this.tx[i] + dirZ * this.tz[i]);
+    }
+
+    // linha ideal: desloca o traçado para dentro, suavizando a curvatura
+    computeRacingLine() {
+        const N = this.n, lim = this.width / 2 - 1.4;
+        const off = new Float64Array(N);
+        const px = new Float64Array(N), pz = new Float64Array(N);
+        for (let it = 0; it < 900; it++) {
+            for (let i = 0; i < N; i++) { px[i] = this.x[i] + this.leftX(i) * off[i]; pz[i] = this.z[i] + this.leftZ(i) * off[i]; }
+            for (let i = 0; i < N; i++) {
+                const a = (i - 1 + N) % N, b = (i + 1) % N;
+                // leva cada ponto para o meio dos vizinhos (curvatura menor)
+                const mx = (px[a] + px[b]) / 2, mz = (pz[a] + pz[b]) / 2;
+                const want = (mx - this.x[i]) * this.leftX(i) + (mz - this.z[i]) * this.leftZ(i);
+                off[i] = Math.max(-lim, Math.min(lim, off[i] + (want - off[i]) * 0.5));
+            }
+        }
+        this.lineOff = off;
+        this.lineX = new Float64Array(N); this.lineZ = new Float64Array(N);
+        for (let i = 0; i < N; i++) { this.lineX[i] = this.x[i] + this.leftX(i) * off[i]; this.lineZ[i] = this.z[i] + this.leftZ(i) * off[i]; }
+        // raio da linha ideal
+        this.lineR = new Float64Array(N);
+        for (let i = 0; i < N; i++) {
+            const a = (i - 3 + N) % N, b = (i + 3) % N;
+            const ax = this.lineX[i] - this.lineX[a], az = this.lineZ[i] - this.lineZ[a];
+            const bx = this.lineX[b] - this.lineX[i], bz = this.lineZ[b] - this.lineZ[i];
+            const cross = ax * bz - az * bx, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(this.lineX[b] - this.lineX[a], this.lineZ[b] - this.lineZ[a]);
+            this.lineR[i] = Math.abs(cross) < 1e-9 ? 1e6 : (la * lb * lc) / (2 * Math.abs(cross));
+        }
+        this.computeSpeedProfile();
+    }
+
+    // velocidade de referência ao longo da linha ideal (curvas, frenagem e aceleração)
+    computeSpeedProfile(gripG = 2.3, aeroK = 0.00042, brakeG = 4.2, accelG = 1.1) {
+        const N = this.n, v = new Float64Array(N), g = 9.81;
+        for (let i = 0; i < N; i++) {
+            // a_lat(v) = g*(gripG + aeroK*v²) = v²/R  →  v² = g*gripG / (1/R - g*aeroK)
+            const inv = 1 / this.lineR[i] - g * aeroK;
+            v[i] = inv <= 0 ? 95 : Math.min(95, Math.sqrt(g * gripG / inv));
+        }
+        for (let pass = 0; pass < 2; pass++) {
+            for (let k = 0; k < N; k++) { // frenagem: de trás para frente
+                const i = (N - 1 - k + N * 4) % N, nx = (i + 1) % N;
+                const lim = Math.sqrt(v[nx] * v[nx] + 2 * brakeG * g * (1 + v[nx] * v[nx] * 0.00009) * STEP);
+                if (v[i] > lim) v[i] = lim;
+            }
+            for (let k = 0; k < N; k++) { // aceleração: de frente para trás
+                const i = k % N, pv = (i - 1 + N) % N;
+                const a = accelG * g * Math.max(0.15, 1 - v[pv] / 98);
+                const lim = Math.sqrt(v[pv] * v[pv] + 2 * a * STEP);
+                if (v[i] > lim) v[i] = lim;
+            }
+        }
+        this.refSpeed = v;
+    }
+}
+
+export const SURF = {
+    asphalt: { name: 'asfalto', mu: 1, drag: 0, bump: 0 },
+    kerb: { name: 'zebra', mu: 0.93, drag: 0.004, bump: 1 },
+    runoff: { name: 'escape', mu: 0.95, drag: 0.002, bump: 0 },
+    grass: { name: 'grama', mu: 0.45, drag: 0.06, bump: 2 },
+};

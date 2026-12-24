@@ -1,0 +1,267 @@
+// H-Racer — física do carro de fórmula
+// Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
+//
+// Modelo de 4 rodas no plano da pista, a 240 passos por segundo:
+//  - pneus com curva de aderência (Pacejka simplificado), limite combinado
+//    (frear ou acelerar tira aderência lateral), relaxação, carga, temperatura e desgaste;
+//  - aerodinâmica: pressão que cresce com a velocidade, arrasto, vácuo e asa móvel (DRS);
+//  - transferência de peso na freada, aceleração e curva;
+//  - motor com curva de potência, câmbio de 8 marchas, freios com balanço;
+//  - ajudas opcionais: ABS, controle de tração, câmbio automático, direção suavizada.
+// Sem dependências: roda no navegador e no Node (testes).
+
+export const DT = 1 / 240;
+const G = 9.81, RHO = 1.2;
+
+export const SPEC = {
+    mass: 798,            // kg com piloto, sem combustível
+    fuelStart: 40,        // kg
+    iz: 1250,             // inércia de giro (kg·m²)
+    a: 1.62, b: 1.98,     // centro de massa até o eixo dianteiro / traseiro (m)
+    h: 0.28,              // altura do centro de massa (m)
+    trackF: 1.60, trackR: 1.55,
+    wheelR: 0.36,
+    clA: 4.4, cdA: 1.30,  // aerodinâmica
+    clADrs: 3.9, cdADrs: 1.08,
+    aeroFront: 0.44,      // parte da pressão aerodinâmica na dianteira
+    powerMax: 760e3,      // W
+    rpmIdle: 4000, rpmPeak: 11500, rpmMax: 12500,
+    gears: [17.85, 14.85, 12.36, 10.28, 8.55, 7.12, 5.92, 4.92], // redução total (câmbio × diferencial)
+    shiftTime: 0.045,
+    eff: 0.92,
+    brakeMax: 42000,      // força de freio máxima nas 4 rodas (N)
+    brakeFront: 0.57,
+    mu0: 1.95,            // aderência do pneu slick no ponto
+    loadRef: 4000, loadSens: 0.08,
+    pacB: 10.5, pacC: 1.9,
+    relax: 0.45,          // comprimento de relaxação do pneu (m)
+    crr: 0.015,
+};
+
+// aderência pela temperatura (ponto ideal ~100 °C)
+export function tempGrip(t) { return Math.max(0.82, 1 - 0.00008 * (t - 100) * (t - 100)); }
+
+// potência do motor (W) pelo giro
+export function enginePower(rpm) {
+    const s = SPEC;
+    if (rpm <= s.rpmIdle) return s.powerMax * 0.42 * rpm / s.rpmIdle;
+    if (rpm <= s.rpmPeak) return s.powerMax * (0.42 + 0.58 * Math.pow((rpm - s.rpmIdle) / (s.rpmPeak - s.rpmIdle), 0.75));
+    return s.powerMax * (1 - 0.06 * (rpm - s.rpmPeak) / (s.rpmMax - s.rpmPeak));
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+export class Car {
+    constructor(opts = {}) {
+        this.s = SPEC;
+        this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
+        this.fuel = opts.fuel ?? SPEC.fuelStart;
+        this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
+    }
+
+    reset(x, z, yaw) {
+        // Convenção (mão direita, y para cima): yaw 0 = andando para +z; yaw cresce girando à esquerda.
+        // No carro: vx para a frente, vy para a esquerda, r positivo = girando à esquerda.
+        this.x = x; this.z = z; this.yaw = yaw;
+        this.vx = 0; this.vy = 0; this.r = 0;
+        this.gear = 1; this.rpm = SPEC.rpmIdle; this.shiftT = 0;
+        this.steer = 0; this.steerAngle = 0;
+        this.ax = 0; this.ay = 0;                 // acelerações (m/s²), filtradas, para a transferência de peso
+        this.drs = false;
+        this.tires = [0, 1, 2, 3].map(() => ({ temp: 80, wear: 0, fy: 0, fz: 2000, slip: 0, alpha: 0, lock: false, spin: false, surface: 'asfalto' }));
+        this.distance = 0;
+    }
+
+    get speed() { return Math.hypot(this.vx, this.vy); }
+    get kmh() { return this.speed * 3.6; }
+    forward() { return [Math.sin(this.yaw), Math.cos(this.yaw)]; }
+    left() { return [Math.cos(this.yaw), -Math.sin(this.yaw)]; }
+    right() { return [-Math.cos(this.yaw), Math.sin(this.yaw)]; }
+
+    // posição de cada roda no mundo (0 DE, 1 DD, 2 TE, 3 TD)
+    wheelPos(i) {
+        const s = this.s, [fx, fz] = this.forward(), [lx, lz] = this.left();
+        const lon = i < 2 ? s.a : -s.b, lat = (i % 2 === 0 ? 1 : -1) * (i < 2 ? s.trackF : s.trackR) / 2; // rodas pares à esquerda
+        return [this.x + fx * lon + lx * lat, this.z + fz * lon + lz * lat];
+    }
+
+    gearRatio() { return this.s.gears[this.gear - 1]; }
+
+    shift(d) {
+        const ng = clamp(this.gear + d, 1, 8);
+        if (ng !== this.gear && this.shiftT <= 0) { this.gear = ng; this.shiftT = this.s.shiftTime; }
+    }
+
+    // input: {throttle 0..1, brake 0..1, steer -1..1 (direita +), drs bool, upshift, downshift}
+    // env: {surface(x,z) -> {mu, drag, bump}, slope (subida em m/m na direção do carro), draft 0..1, drsZone bool}
+    step(input, env) {
+        const s = this.s, dt = DT;
+        const m = s.mass + this.fuel;
+        const v = this.speed;
+        const as = this.assists;
+
+        // ── direção ──
+        let target = clamp(input.steer || 0, -1, 1);
+        if (as.steerHelp) {
+            // teclado: o volante gira suave e vira menos em alta velocidade
+            const rate = 3.2 * dt;
+            this.steer += clamp(target - this.steer, -rate, rate);
+        } else this.steer = target;
+        const maxAngle = as.steerHelp ? 0.32 / (1 + v / 26) + 0.02 : 0.30 / (1 + v / 70);
+        this.steerAngle = -this.steer * maxAngle;   // volante para a direita = rodas para a direita (ângulo negativo)
+
+        // ── câmbio ──
+        if (this.shiftT > 0) this.shiftT -= dt;
+        const wheelRpm = (this.vx / s.wheelR) * 60 / (2 * Math.PI);
+        if (as.autoGear) {
+            if (this.rpm > 12150 && this.gear < 8) this.shift(1);
+            else if (this.gear > 1) {
+                const down = Math.abs(wheelRpm) * s.gears[this.gear - 2];
+                const brk = (input.brake || 0) > 0.3;
+                if (down < (brk ? 11200 : 9200) && this.rpm < (brk ? 10200 : 8000)) this.shift(-1);
+            }
+        } else {
+            if (input.upshift) this.shift(1);
+            if (input.downshift) this.shift(-1);
+        }
+        this.rpm = clamp(Math.abs(wheelRpm) * this.gearRatio(), s.rpmIdle, s.rpmMax + 300);
+
+        // ── asa móvel: abre só na zona, fecha ao frear ──
+        if (!env.drsZone || (input.brake || 0) > 0.05) this.drs = false;
+        else if (input.drs) this.drs = true;
+
+        // ── aerodinâmica ──
+        const draft = clamp(env.draft || 0, 0, 1);
+        const clA = (this.drs ? s.clADrs : s.clA) * (1 - 0.25 * draft);
+        const cdA = (this.drs ? s.cdADrs : s.cdA) * (1 - 0.35 * draft);
+        const down = 0.5 * RHO * clA * v * v;
+        const drag = 0.5 * RHO * cdA * v * v;
+        const aeroF = this.drs ? 0.48 : s.aeroFront;
+
+        // ── cargas por roda (estática + aero + transferência) ──
+        const L = s.a + s.b;
+        const wF = m * G * s.b / L, wR = m * G * s.a / L;
+        const dLon = m * this.ax * s.h / L;                 // acelerando: passa peso para trás
+        const fzAxle = [wF + down * aeroF - dLon, wR + down * (1 - aeroF) + dLon];
+        const latF = m * this.ay * s.h / s.trackF * 0.48, latR = m * this.ay * s.h / s.trackR * 0.52;
+        // ay > 0 = acelerando para a esquerda (curva à esquerda): carga vai para as rodas da direita
+        const fz = [fzAxle[0] / 2 - latF, fzAxle[0] / 2 + latF, fzAxle[1] / 2 - latR, fzAxle[1] / 2 + latR].map(f => Math.max(50, f));
+
+        // ── forças pedidas: motor e freio ──
+        const thr = clamp(input.throttle || 0, 0, 1), brk = clamp(input.brake || 0, 0, 1);
+        let drive = 0;
+        if (this.shiftT <= 0 && this.rpm < s.rpmMax + 100) {
+            const omegaWheel = Math.max(2, Math.abs(this.vx)) / s.wheelR;
+            const p = enginePower(this.rpm) * thr * s.eff;
+            const torqueWheel = p / Math.max(omegaWheel, (s.rpmIdle * 2 * Math.PI / 60) / this.gearRatio());
+            drive = torqueWheel / s.wheelR;
+            drive = Math.min(drive, 18000); // embreagem/partida: limita o tranco em baixa
+        }
+        // freio-motor ao tirar o pé
+        const engineBrake = thr < 0.05 && this.vx > 1 ? 900 + 2.2 * this.rpm / 100 : 0;
+        const brakeF = brk * s.brakeMax;
+        const brakeReq = [brakeF * s.brakeFront / 2, brakeF * s.brakeFront / 2, brakeF * (1 - s.brakeFront) / 2 + engineBrake / 2, brakeF * (1 - s.brakeFront) / 2 + engineBrake / 2];
+
+        // ── pneus ──
+        const vxEff = Math.max(Math.abs(this.vx), 4);
+        const sinD = Math.sin(this.steerAngle), cosD = Math.cos(this.steerAngle);
+        let Fx = 0, Fy = 0, Mz = 0, power = 0;
+        for (let i = 0; i < 4; i++) {
+            const t = this.tires[i];
+            const front = i < 2;
+            const lon = front ? s.a : -s.b, lat = (i % 2 === 0 ? 1 : -1) * (front ? s.trackF : s.trackR) / 2; // esquerda +
+            const [wx, wz] = this.wheelPos(i);
+            const surf = env.surface ? env.surface(wx, wz) : { mu: 1, drag: 0, bump: 0, name: 'asfalto' };
+            t.surface = surf.name || 'asfalto';
+            t.fz = fz[i];
+            // velocidade do ponto de contato no carro
+            const cvx = this.vx - this.r * lat, cvy = this.vy + this.r * lon;
+            // no referencial da roda
+            const d = front ? this.steerAngle : 0;
+            const wvx = front ? cvx * cosD + cvy * sinD : cvx;
+            const wvy = front ? -cvx * sinD + cvy * cosD : cvy;
+            const alpha = Math.atan2(wvy, Math.max(Math.abs(wvx), vxEff * 0.5) );
+            t.alpha = alpha;
+            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * (1 - 0.18 * t.wear) * surf.mu;
+            const D = mu * fz[i];
+            // lateral (Pacejka): força contra o escorregamento
+            const Ba = s.pacB * alpha;
+            let fyT = -D * Math.sin(s.pacC * Math.atan(Ba - 0.6 * (Ba - Math.atan(Ba))));
+            // longitudinal pedido nesta roda
+            let fxReq = 0;
+            if (!front) fxReq += drive / 2;
+            const dir = wvx >= 0 ? 1 : -1;
+            fxReq -= dir * brakeReq[i] * (Math.abs(wvx) > 0.3 ? 1 : Math.abs(wvx) / 0.3);
+            fxReq -= dir * fz[i] * (s.crr + surf.drag);
+            // limite combinado (elipse de atrito)
+            const fyAvail = Math.min(Math.abs(fyT), D);
+            const fxMax = Math.sqrt(Math.max(0, D * D - fyAvail * fyAvail * 0.85));
+            let fx = fxReq, slipping = false;
+            if (Math.abs(fxReq) > fxMax) {
+                const braking = fxReq * dir < 0;
+                const helped = braking ? as.abs : as.tc;
+                if (helped) fx = Math.sign(fxReq) * fxMax * 0.97;     // ajuda segura no limite
+                else { fx = Math.sign(fxReq) * Math.min(Math.abs(fxReq), D * 0.92); slipping = true; }
+            }
+            t.lock = slipping && fxReq * dir < 0;
+            t.spin = slipping && fxReq * dir > 0;
+            if (slipping) fyT *= 0.45;                              // roda travada ou patinando perde a lateral
+            else {
+                const tot = Math.hypot(fx, fyT);
+                if (tot > D) fyT *= Math.sqrt(Math.max(0, D * D - fx * fx)) / Math.abs(fyT);
+            }
+            // relaxação: a força lateral leva alguns centímetros para se formar
+            const k = clamp(dt * Math.max(Math.abs(wvx), 1) / s.relax, 0, 1);
+            t.fy += (fyT - t.fy) * k;
+            t.slip = slipping ? 1 : Math.min(1, Math.abs(alpha) / 0.12);
+            // de volta para o carro
+            const bfx = front ? fx * cosD - t.fy * sinD : fx;
+            const bfy = front ? fx * sinD + t.fy * cosD : t.fy;
+            Fx += bfx; Fy += bfy;
+            Mz += lon * bfy - lat * bfx;
+            // temperatura e desgaste: calor do escorregamento, ar esfria
+            const slideV = Math.abs(wvy) + (slipping ? Math.max(3, Math.abs(wvx) * 0.3) : Math.abs(fx) / Math.max(D, 1) * 0.4);
+            const heat = (Math.abs(t.fy) * Math.abs(wvy) + Math.abs(fx) * slideV * 0.25) * 2.6e-5 + v * 0.011; // escorregar e rodar esquentam
+            t.temp += (heat - (t.temp - 28) * (0.006 + 0.00011 * v)) * dt;                                        // o ar esfria devagar
+            t.wear = Math.min(1, t.wear + heat * dt * 2.5e-4);
+            if (!front) power += Math.max(0, fx * wvx);
+        }
+
+        // ── arrasto, subida e integração ──
+        const vdir = v > 0.01 ? [this.vx / v, this.vy / v] : [0, 0];
+        Fx -= drag * vdir[0]; Fy -= drag * vdir[1];
+        Fx -= m * G * clamp(env.slope || 0, -0.3, 0.3);
+        let axB = Fx / m + this.r * this.vy;
+        let ayB = Fy / m - this.r * this.vx;
+        this.vx += axB * dt; this.vy += ayB * dt;
+        this.r += (Mz / s.iz) * dt;
+        // parado de verdade: sem deslizar para trás com o freio pisado
+        if (this.speed < 0.15 && (brk > 0.1 || thr < 0.02)) { this.vx *= 0.9; this.vy *= 0.9; this.r *= 0.9; }
+        // baixa velocidade: amortece o giro (evita tremedeira quando quase parado)
+        if (this.speed < 3) this.r *= 1 - 4 * dt;
+        this.yaw += this.r * dt;
+        const [fx, fz2] = this.forward(), [lx, lz] = this.left();
+        const wvxW = fx * this.vx + lx * this.vy, wvzW = fz2 * this.vx + lz * this.vy;
+        this.x += wvxW * dt; this.z += wvzW * dt;
+        this.distance += this.speed * dt;
+        // acelerações filtradas (sentidas pelo carro) para a transferência de peso
+        const fAx = (Fx / m), fAy = (Fy / m);
+        this.ax += (fAx - this.ax) * Math.min(1, dt * 12);
+        this.ay += (fAy - this.ay) * Math.min(1, dt * 12);
+        // combustível (~50% de eficiência térmica)
+        this.fuel = Math.max(0, this.fuel - power * dt / (44e6 * 0.5));
+        this.gLat = this.ay / G; this.gLon = this.ax / G;
+        this.downforce = down;
+    }
+
+    // velocidade no mundo (x, z)
+    worldVel() {
+        const [fx, fz] = this.forward(), [lx, lz] = this.left();
+        return [fx * this.vx + lx * this.vy, fz * this.vx + lz * this.vy];
+    }
+    setWorldVel(wx, wz) {
+        const [fx, fz] = this.forward(), [lx, lz] = this.left();
+        this.vx = wx * fx + wz * fz;
+        this.vy = wx * lx + wz * lz;
+    }
+}

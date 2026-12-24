@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>H-Racer · simulador de fórmula</title>
+<meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css?v=1">
+</head>
+<body>
+<canvas id="tela" aria-label="Pista 3D"></canvas>
+
+<!-- carregando -->
+<div id="carregando" class="cheia"><div class="marca grande"><span class="logo">H</span><span>H-RACER</span></div><p>Montando a pista…</p></div>
+
+<!-- menu inicial -->
+<section id="menu" class="cheia escondido" aria-label="Menu principal">
+  <div class="menu-fundo"></div>
+  <header class="marca"><span class="logo">H</span><div><h1>H-RACER</h1><p>Simulador de fórmula · física realista</p></div></header>
+  <nav class="menu-lista">
+    <button class="item" data-acao="treino"><span><b>Treino livre</b><small>Ande à vontade e conheça a pista</small></span></button>
+    <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
+    <button class="item desligado" data-acao="corrida"><span><b>Corrida</b><small>Largada contra até 19 adversários</small></span><i>ETAPA 2</i></button>
+    <button class="item desligado" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span><i>ETAPA 3</i></button>
+    <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
+  </nav>
+  <aside class="cartao pista">
+    <div class="linha"><span class="rotulo">PISTA</span><span class="azul">1 de 1 nesta etapa</span></div>
+    <div class="titulo" id="pistaNome">Circuito Serra Alta</div>
+    <svg id="pistaMapa" viewBox="0 0 300 170" role="img" aria-label="Desenho do circuito"></svg>
+    <div class="numeros">
+      <div><b id="pistaKm">–</b>extensão</div>
+      <div><b id="pistaCurvas">–</b>curvas</div>
+      <div><b id="pistaRecorde" class="azul">–</b>seu recorde</div>
+    </div>
+  </aside>
+  <footer class="rodape">Teclado: setas ou W A S D · controle de videogame: conecte e aperte um botão</footer>
+</section>
+
+<!-- ajustes -->
+<section id="ajustes" class="cheia escondido" aria-label="Ajustes">
+  <div class="ajustes-topo">
+    <button class="voltar" data-acao="voltar" aria-label="Voltar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 3L5 9l6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <h2>AJUSTES</h2>
+  </div>
+  <div class="ajustes-grade">
+    <div class="cartao">
+      <div class="linha"><span class="rotulo">AJUDAS DE PILOTAGEM</span><span class="cinza">Desligue tudo para o modo simulador</span></div>
+      <div class="niveis">
+        <button data-nivel="iniciante"><b>Iniciante</b><small>todas as ajudas</small></button>
+        <button data-nivel="intermediario"><b>Intermediário</b><small>sem linha ideal</small></button>
+        <button data-nivel="simulador"><b>Simulador</b><small>nenhuma ajuda</small></button>
+      </div>
+      <div id="listaAjudas"></div>
+    </div>
+    <div class="coluna">
+      <div class="cartao">
+        <span class="rotulo">CÂMERA AO LARGAR</span>
+        <div class="dois"><button data-camera="atras">Atrás do carro</button><button data-camera="cockpit">Cockpit</button></div>
+        <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
+        <div class="tres"><button data-qualidade="1.5">Alta</button><button data-qualidade="1">Média</button><button data-qualidade="0.7">Leve</button></div>
+        <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
+        <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
+      </div>
+      <div class="cartao">
+        <div class="tabela" id="tabelaControles"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- painel da corrida -->
+<div id="hud" class="escondido">
+  <div class="caixa tempos">
+    <div class="linha"><b id="hVolta">VOLTA DE SAÍDA</b><span id="hModo" class="cinza"></span></div>
+    <div id="hTempo" class="grande-num">0:00,000</div>
+    <div class="setores"><span id="hS1">S1 —</span><span id="hS2">S2 —</span><span id="hS3">S3 —</span></div>
+    <div class="linha cinza"><span>Melhor <b id="hMelhor">–</b></span><span>Última <b id="hUltima">–</b></span></div>
+    <div id="hInvalida" class="aviso escondido">VOLTA INVÁLIDA</div>
+  </div>
+  <div class="caixa delta escondido" id="hDeltaCaixa"><div class="rotulo">VS. MELHOR VOLTA</div><div id="hDelta">–</div></div>
+  <div class="caixa mapa"><svg id="hMapa" viewBox="0 0 300 170" aria-label="Mapa da pista"></svg></div>
+  <div class="ajudas" id="hAjudas"></div>
+  <div class="caixa velo">
+    <div class="luzes" id="hLuzes"></div>
+    <div class="linha base">
+      <div><div id="hVel" class="vel">0</div><div class="rotulo">KM/H</div></div>
+      <div class="centro"><div id="hMarcha" class="marcha">1</div><div class="rotulo">MARCHA</div></div>
+      <div class="dir"><div id="hGiro" class="giro">4.000</div><div class="rotulo">GIRO</div></div>
+    </div>
+  </div>
+  <div class="caixa pneus">
+    <div class="quatro" id="hPneus"><span></span><span></span><span></span><span></span></div>
+    <div class="info"><div>Pneus <b>°C</b></div><div>Comb. <b id="hComb">–</b></div><div id="hAsa" class="asa">ASA FECHADA</div></div>
+  </div>
+  <div id="hToast" class="toast escondido"></div>
+</div>
+
+<!-- pausa -->
+<section id="pausa" class="cheia escuro escondido" aria-label="Pausa">
+  <div class="cartao pausa">
+    <h2>PAUSA</h2>
+    <button data-acao="continuar" class="principal">Continuar</button>
+    <button data-acao="reiniciar">Recomeçar a volta</button>
+    <button data-acao="ajustes">Ajustes</button>
+    <button data-acao="sair">Voltar ao menu</button>
+  </div>
+</section>
+
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# H-Racer: o navegador sempre confere se há versão nova dos arquivos do jogo
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_mime.c>
+  AddType text/javascript .js .mjs
+</IfModule>
