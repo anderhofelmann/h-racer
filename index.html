@@ -8,6 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilo.css?v=2">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0D1016">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="docs/icone-192.png">
+<link rel="icon" href="docs/icone-192.png">
 </head>
 <body>
 <canvas id="tela" aria-label="Pista 3D"></canvas>
@@ -94,6 +101,7 @@
         <div class="tres"><button data-halo="olhos" title="O pilar some, como o piloto vê com os dois olhos">Como o piloto vê</button><button data-halo="solido">Sólido</button><button data-halo="escondido">Escondido</button></div>
         <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
         <div class="tres"><button data-qualidade="1.5">Alta</button><button data-qualidade="1">Média</button><button data-qualidade="0.7">Leve</button></div>
+        <label class="chave"><span>Ajuste automático (mantém o jogo fluido)</span><input type="checkbox" id="optAuto"><i></i></label>
         <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
         <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
       </div>
@@ -181,6 +189,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

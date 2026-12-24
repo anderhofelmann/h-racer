@@ -25,6 +25,14 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ## O que já tem
 
+### Melhorias depois da etapa 3
+
+- **Limites de pista na corrida:** passar com as quatro rodas para fora numa curva dá aviso; a cada 3 avisos, +5 s no tempo final (aparece no resultado e conta no campeonato).
+- **Marcas de pneu** no asfalto, **fumaça** quando a roda trava ou patina e **poeira/grama** quando o carro sai da pista.
+- **Som dos adversários** por perto, com o efeito de aproximação (Doppler).
+- **Ajuste automático de gráficos:** se o jogo começar a travar, a resolução baixa sozinha e volta quando sobra fôlego (pode desligar em Ajustes).
+- **Instalar como app:** no celular, "Adicionar à tela inicial" abre o jogo em tela cheia e deitado, com ícone próprio.
+
 ### Etapa 3: campeonato, replay, volante e celular
 
 - **Campeonato:** temporada nas três pistas com 5, 11 ou 19 adversários. Pontos para os dez primeiros (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) e mais 1 para a volta mais rápida. Tabelas de pilotos e de equipes, e o grid de cada etapa segue a classificação. A temporada fica salva no navegador: dá para parar e continuar depois.

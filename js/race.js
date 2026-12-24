@@ -34,7 +34,7 @@ export class Race {
         grid.forEach((driver, k) => {
             const car = new Car({ fuel: race ? 30 : 40, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
-                splits: [], invalid: false, finished: false, finishTime: null, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
+                splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
             this.entities.push(e);
             if (race) this.placeOnGrid(e, k); else this.placeAt(e, track.def.startOffset, 0);
             if (!e.isPlayer) e.ai = new AIDriver(e, track, opts.difficulty);
@@ -70,7 +70,7 @@ export class Race {
     standings() {
         const L = this.track.length;
         return this.entities.slice().sort((a, b) => {
-            if (a.finished && b.finished) return a.finishTime - b.finishTime;
+            if (a.finished && b.finished) return (a.finishTime + a.penalty) - (b.finishTime + b.penalty);
             if (a.finished !== b.finished) return a.finished ? -1 : 1;
             return b.progress - a.progress;
         }).map((e, i, arr) => { e.pos = i + 1; e.gapAhead = i ? (arr[i - 1].progress - e.progress) / Math.max(15, e.car.speed) : 0; void L; return e; });
@@ -132,7 +132,7 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            collideCars(ents[a].car, ents[b].car, (v) => { if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
     }
@@ -167,6 +167,14 @@ export class Race {
                 if (e.splits[k - 1] == null && e.s >= sk && e.s < sk + 300) e.splits[k - 1] = k === 1 ? t : t - e.splits[0];
             }
             if (car.tires.every((x) => x.surface === 'grama')) e.invalid = true;
+            // limites de pista (corrida): as quatro rodas fora numa curva = aviso; a cada 3 avisos, +5 s
+            const off = car.tires.every((x) => x.surface !== 'asfalto' && x.surface !== 'zebra');
+            if (off && !e.offTrack && this.mode === 'corrida' && car.speed > 15 && tr.hasKerb[n.i] && this.time - e.hitT > 2) {
+                e.warnings++;
+                if (e.warnings % 3 === 0) { e.penalty += 5; this.events.push({ type: 'punicao', entity: e, total: e.penalty }); }
+                else this.events.push({ type: 'aviso', entity: e, n: e.warnings % 3 });
+            }
+            e.offTrack = off;
         }
         // adversário preso (rodou, parou no muro): volta para a pista
         if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished) {

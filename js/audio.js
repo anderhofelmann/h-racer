@@ -37,9 +37,24 @@ export class Sound {
             src.connect(filt).connect(g).connect(this.master); src.start();
             return { g, filt };
         };
+        // motor dos outros carros por perto (um timbre mais distante, abafado)
+        this.othGain = c.createGain(); this.othGain.gain.value = 0;
+        this.othFilter = c.createBiquadFilter(); this.othFilter.type = 'lowpass'; this.othFilter.frequency.value = 1400;
+        this.othOscs = [['sawtooth', 1, 0.5], ['square', 2, 0.15]].map(([type, mul, g]) => {
+            const o = c.createOscillator(); o.type = type; const gg = c.createGain(); gg.gain.value = g; o.connect(gg).connect(this.othFilter); o.start(); return { o, mul };
+        });
+        this.othFilter.connect(this.othGain).connect(this.master);
         this.squeal = noise('bandpass', 1300, 9);
         this.wind = noise('lowpass', 700, 0.5);
         this.rumble = noise('lowpass', 120, 1);
+    }
+
+    // carro mais próximo: giro, volume (0 a 1) e efeito Doppler (aproximando > 1)
+    others(rpm, level, doppler = 1) {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime, f = rpm / 60 * 3 * doppler;
+        for (const { o, mul } of this.othOscs) o.frequency.setTargetAtTime(f * mul, t, 0.03);
+        this.othGain.gain.setTargetAtTime(0.16 * level, t, 0.05);
     }
 
     setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }

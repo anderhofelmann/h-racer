@@ -11,13 +11,14 @@ import { loadSettings, saveSettings, LEVELS } from './settings.js';
 import { GhostRecorder, loadBest, saveBest, ghostAt, ghostTimeAt } from './ghost.js';
 import { Race } from './race.js';
 import { ReplayRecorder, tvCameras } from './replay.js';
+import { Effects } from './effects.js';
 import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
 
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', vibration: true, halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', vibration: true, autoQuality: true, halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -38,9 +39,11 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = !!settings.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let resScale = 1;   // redução automática da resolução quando o jogo trava
 function applyQuality() {
     const dpr = window.devicePixelRatio || 1;
-    renderer.setPixelRatio(settings.quality >= 1.5 ? Math.min(dpr, 2) : settings.quality >= 1 ? Math.min(dpr, 1.25) : 0.75);
+    const base = settings.quality >= 1.5 ? Math.min(dpr, 2) : settings.quality >= 1 ? Math.min(dpr, 1.25) : 0.75;
+    renderer.setPixelRatio(base * (settings.autoQuality ? (resScale || 1) : 1));
     renderer.setSize(innerWidth, innerHeight, false);
 }
 applyQuality();
@@ -73,6 +76,7 @@ function loadTrack(id) {
     world = buildWorld(track, renderer, settings);
     scene = world.scene;
     scene.add(playerModel.root, ghostModel.root);
+    st.fx = new Effects(scene, track, settings.quality);
     hudMap = mapPath($('hMapa'));
     const m = mapPath($('pistaMapa'), 14); m.car.style.display = 'none'; m.ghost.style.display = 'none';
 }
@@ -107,6 +111,7 @@ function startSession(mode, champ = false) {
         aiModels.push({ entity: e, model });
     }
     st.rec = new ReplayRecorder(st.race.entities);
+    st.fx.clear();
     st.tvCams = tvCameras(track);
     const p = st.race.player;
     st.camYaw = p.car.yaw; st.camPos.set(p.car.x, 2, p.car.z);
@@ -141,7 +146,9 @@ function handleEvents() {
                     toast('NOVA MELHOR VOLTA · ' + fmt(ev.time) + (prev ? '  (' + fmt(ev.time - prev, true) + ')' : ''));
                 } else toast((ev.valid ? 'Volta ' : 'Volta inválida · ') + fmt(ev.time));
             } else if (!race.player.finished) toast('Volta ' + fmt(ev.time) + (race.player.lap === st.race.opts.laps ? '  ·  ÚLTIMA VOLTA' : ''));
-        } else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
+        } else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
+        else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
+        else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
         else if (ev.type === 'chegada' && ev.entity.isPlayer) { toast('Você terminou em ' + ev.entity.pos + 'º'); st.resultsT = 3; }
     }
     race.events.length = 0;
@@ -339,8 +346,9 @@ function showResults() {
     const fastest = Math.min(...rows.map((e) => e.bestLap ?? 1e9));
     $('resTabela').innerHTML = '<div><span>POS</span><span>PILOTO</span><span>EQUIPE</span><span>TEMPO</span><span>MELHOR</span>' + (pts ? '<span>PTS</span>' : '') + '</div>' + rows.map((e, k) => {
         let time;
-        if (k === 0) time = fmt(e.finishTime);
-        else if (e.finished) time = fmt(e.finishTime - leader.finishTime, true);
+        const pen = e.penalty ? ` <small style="color:#FF8A5C">(+${e.penalty} s)</small>` : '';
+        if (k === 0) time = fmt(e.finishTime + e.penalty) + pen;
+        else if (e.finished) time = fmt(e.finishTime + e.penalty - leader.finishTime - leader.penalty, true) + pen;
         else { const laps = Math.floor((leader.progress - e.progress) / track.length); time = laps >= 1 ? '+' + laps + (laps > 1 ? ' voltas' : ' volta') : '+' + ((leader.progress - e.progress) / Math.max(20, e.car.speed)).toFixed(1).replace('.', ',') + ' (na pista)'; }
         const col = teamColor(e.team);
         return `<div class="${e.isPlayer ? 'voce' : ''}"><span>${k + 1}º</span><span><i style="background:${col}"></i>${e.driver.name}</span><span class="cinza">${e.team.name}</span><span>${time}</span><span${e.bestLap === fastest ? ' style="color:#B9A6FF;font-weight:700"' : ''}>${fmt(e.bestLap)}</span>${pts ? `<span>${pts[e.driver.short] ? '+' + pts[e.driver.short] : ''}</span>` : ''}</div>`;
@@ -481,6 +489,8 @@ function renderSettings() {
         b.classList.toggle('ativo', Math.abs(settings.quality - +b.dataset.qualidade) < 0.01);
         b.onclick = () => { settings.quality = +b.dataset.qualidade; saveSettings(settings); applyQuality(); renderSettings(); };
     });
+    const aq = $('optAuto'); aq.checked = !!settings.autoQuality;
+    aq.onchange = () => { settings.autoQuality = aq.checked; resScale = 1; applyQuality(); saveSettings(settings); };
     const sh = $('optSombras'); sh.checked = !!settings.shadows;
     sh.onchange = () => { settings.shadows = sh.checked; renderer.shadowMap.enabled = sh.checked; world.sun.castShadow = sh.checked; scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); saveSettings(settings); };
     const vol = $('optVolume'); vol.value = settings.volume;
@@ -668,6 +678,33 @@ function frame(now) {
         if (st.cam === 'cockpit' && (dispT += dt) > 0.07) { dispT = 0; drawWheelDisplay(); }
         if (st.toast > 0 && (st.toast -= dt) <= 0) $('hToast').classList.add('escondido');
     }
+    // efeitos de pneu e poeira (carros perto da câmera), som do carro mais próximo
+    if (st.screen === 'play') {
+        let near = null, nd = 70 * 70;
+        for (const e of race.entities) {
+            const d = (e.car.x - camera.position.x) ** 2 + (e.car.z - camera.position.z) ** 2;
+            if (d < 160 * 160) st.fx.car(e.isPlayer ? 'p' : e.driver.short, e.car, track.y[e.idx], dt);
+            if (!e.isPlayer && d < nd) { nd = d; near = e; }
+        }
+        st.fx.update(dt, renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360));
+        if (near) {
+            const d = Math.sqrt(nd), dx = near.car.x - p.car.x, dz = near.car.z - p.car.z;
+            const [wx, wz] = near.car.worldVel(), [px, pz] = p.car.worldVel();
+            const closing = -((wx - px) * dx + (wz - pz) * dz) / Math.max(1, Math.hypot(dx, dz));
+            sound.others(near.car.rpm, Math.pow(1 - d / 70, 2), Math.max(0.8, Math.min(1.25, 343 / (343 - closing))));
+        } else sound.others(8000, 0);
+        // ajuste automático de gráficos: baixa a resolução se o jogo ficar travando
+        if (settings.autoQuality) {
+            st.fpsT = (st.fpsT || 0) + dt; st.fpsN = (st.fpsN || 0) + 1;
+            if (st.fpsT > 2) {
+                const avg = st.fpsT / st.fpsN; st.fpsT = st.fpsN = 0;
+                const s0 = resScale || 1;
+                if (avg > 1 / 40 && s0 > 0.5) resScale = s0 * 0.85;
+                else if (avg < 1 / 57 && s0 < 1) resScale = Math.min(1, s0 * 1.08);
+                if (resScale !== s0) applyQuality();
+            }
+        }
+    } else sound.others(8000, 0);
     sound.update(car, st.screen === 'play' ? (race.phase === 'running' ? (p.cmd ? p.cmd.throttle || 0 : 0) : cmd.throttle) : 0, st.screen !== 'play');
     renderer.render(scene, camera);
 }

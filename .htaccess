@@ -6,4 +6,5 @@
 </IfModule>
 <IfModule mod_mime.c>
   AddType text/javascript .js .mjs
+  AddType application/manifest+json .webmanifest
 </IfModule>

@@ -30,6 +30,8 @@ for (const [id, opp, laps] of [['serra-alta', 19, 2], ['porto', 11, 2], ['vale-v
     const best = Math.min(...st.map((e) => e.bestLap ?? 1e9));
     check(best < 200, `melhor volta da corrida ${fmt(best)}`);
     check(overtakes > 0, `${overtakes} mudanças de posição durante a corrida`);
+    const pen = st.reduce((s, e) => s + e.penalty, 0), warns = st.reduce((s, e) => s + e.warnings, 0);
+    check(pen <= 5, `pilotagem limpa: ${warns} avisos de limite de pista, ${pen} s de punição no total`);
     check(simSecs / secs > 1.5, `simulação ${(simSecs / secs).toFixed(1)}× mais rápida que o tempo real (sobra tempo para o desenho)`);
     console.log('   chegada: ' + st.slice(0, 6).map((e) => e.pos + 'º ' + e.driver.short + ' ' + fmt(e.finishTime)).join(' · ') + ' … ' + st.length + 'º ' + st[st.length - 1].driver.short);
 }
