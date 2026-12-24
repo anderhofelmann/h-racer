@@ -6,10 +6,20 @@ export class Sound {
 
     // o navegador só deixa tocar som depois de um clique ou tecla
     start() {
-        if (this.ctx) { this.ctx.resume(); return; }
+        // iPhone: sem isto, a chave de silencioso corta todo o som do jogo
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+        if (!this.unlocked) {
+            this.unlocked = true;
+            try {
+                const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');
+                a.setAttribute('playsinline', ''); a.volume = 0; a.play().catch(() => {});
+            } catch {}
+        }
+        if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
-        const c = this.ctx = new AC();
+        const c = this.ctx = new AC({ latencyHint: 'interactive' });
+        if (c.state !== 'running') c.resume().catch(() => {});
         this.master = c.createGain(); this.master.gain.value = this.volume; this.master.connect(c.destination);
         // motor: três osciladores (fundamental e harmônicos) + distorção suave + filtro
         this.engGain = c.createGain(); this.engGain.gain.value = 0;
@@ -56,6 +66,8 @@ export class Sound {
         for (const { o, mul } of this.othOscs) o.frequency.setTargetAtTime(f * mul, t, 0.03);
         this.othGain.gain.setTargetAtTime(0.16 * level, t, 0.05);
     }
+
+    get running() { return !!this.ctx && this.ctx.state === 'running'; }
 
     setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 

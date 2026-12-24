@@ -52,6 +52,9 @@ const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.05, 6
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(); });
 
 const input = new Input(settings);
+// o navegador só libera o som depois de um toque, clique ou tecla: qualquer um deles serve
+for (const evName of ['pointerdown', 'keydown', 'touchend', 'mousedown']) addEventListener(evName, () => sound.start(), { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sound.ctx) sound.start(); });
 const TOUCH = Input.isTouchDevice();
 if (TOUCH) { input.attachTouch($('toque')); document.body.classList.add('toque-ativo'); }
 const sound = new Sound();
@@ -87,7 +90,7 @@ function loadTrack(id) {
 const st = { screen: 'menu', mode: 'treino', cam: settings.camera, toast: 0, acc: 0, camYaw: 0, camPos: new THREE.Vector3(), lastCmd: { throttle: 0 },
     returnTo: 'menu', best: null, race: null, resultsT: -1, lastLights: 0, goT: 0 };
 const rec = new GhostRecorder();
-window.__hracer = { st, fmt, get scene() { return scene; }, renderer, get track() { return track; }, get race() { return st.race; }, get car() { return st.race ? st.race.player.car : null; } };
+window.__hracer = { st, fmt, sound, get scene() { return scene; }, renderer, get track() { return track; }, get race() { return st.race; }, get car() { return st.race ? st.race.player.car : null; } };
 
 function assistsFromSettings() {
     return { abs: settings.abs, tc: settings.tc, autoGear: settings.autoGear, steerHelp: AUTO ? false : settings.steerHelp };
@@ -838,6 +841,13 @@ function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const cmd = input.poll(dt);
+    // controle ou volante: um botão também tenta ligar o som; e avisa se continuar mudo
+    if (!sound.running) {
+        if (input.source === 'controle' || input.source === 'volante') sound.start();
+        if (st.screen === 'play' && settings.volume > 0 && (st.muteWarnT = (st.muteWarnT || 0) + dt) > 3 && !st.muteWarned) {
+            st.muteWarned = true; toast(TOUCH ? 'Sem som? Toque na tela para ativar' : 'Sem som? Clique na tela ou aperte uma tecla para ativar', 4);
+        }
+    }
     if (st.screen === 'replay') { replayFrame(dt); return; }
     const race = st.race, p = race.player;
     if (st.screen === 'play') {
