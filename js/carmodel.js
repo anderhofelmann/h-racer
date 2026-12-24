@@ -98,6 +98,23 @@ function sponsorTexture(id) {
     return tex;
 }
 
+// número em placa branca (bem visível em qualquer pintura)
+function numberPlate(num, ink) {
+    const c = document.createElement('canvas'); c.width = 160; c.height = 128;
+    const x = c.getContext('2d');
+    const draw = () => {
+        x.clearRect(0, 0, 160, 128);
+        x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(6, 6, 148, 116, 20); x.fill();
+        x.fillStyle = ink; x.font = 'italic 800 100px "Barlow Condensed", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText(String(num), 80, 70);
+        t.needsUpdate = true;
+    };
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    draw();
+    if (document.fonts) document.fonts.ready.then(draw);   // redesenha quando a fonte do jogo carregar
+    return t;
+}
+
 function numberTexture(num, bg, fg) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const x = c.getContext('2d');
@@ -317,10 +334,20 @@ export function createCar(opts = {}) {
         if (modern) { w.position.set(0, 1.036, -2.355); w.rotation.set(-Math.PI / 2 - 0.45, 0, Math.PI); } else { w.position.set(0, 1.065, -2.32); w.rotation.set(-Math.PI / 2 - 0.5, 0, Math.PI); }
         body.add(w);
     }
-    // número no bico
-    const numMat = new THREE.MeshStandardMaterial({ map: numberTexture(opts.number ?? 7, '#' + paint.getHexString(), '#15181d'), transparent: ghost, opacity: ghost ? 0.3 : 1, roughness: 0.4 });
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), numMat);
-    num.rotation.x = -Math.PI / 2 + (modern ? 0.17 : 0.16); num.rotation.z = Math.PI; if (modern) num.position.set(0, 0.515, 2.05); else num.position.set(0, 0.39, 1.75); body.add(num);
+    // número do carro: em cima do bico, nas laterais (tampa do motor ou barbatana) e nas placas da asa traseira
+    const numMat = new THREE.MeshStandardMaterial({ map: numberPlate(opts.number ?? 7, '#' + accentC.getHexString() === '#ffffff' ? '#15181D' : '#15181D'), transparent: true, opacity: ghost ? 0.3 : 1, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
+    const plate = (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), numMat);
+    const nose = plate(0.27, 0.215);
+    nose.rotation.x = -Math.PI / 2 + (modern ? 0.2 : 0.17);   // lê certo para quem vê o carro de frente
+    if (modern) nose.position.set(0, 0.582, 1.66); else nose.position.set(0, 0.488, 1.72);
+    body.add(nose);
+    for (const s of [1, -1]) {
+        const side = plate(0.24, 0.19);
+        if (modern) side.position.set(s * 0.016, 0.88, -1.9); else side.position.set(s * 0.335, 0.62, -0.32);
+        side.rotation.y = s * Math.PI / 2 - (modern ? 0 : s * 0.12); body.add(side);
+        const rear = plate(0.2, 0.16);
+        rear.position.set(s * (modern ? 0.552 : 0.53), 0.84, modern ? -2.42 : -2.36); rear.rotation.y = s * Math.PI / 2; body.add(rear);
+    }
 
     // volante com visor (aparece na câmera do cockpit)
     const wheelGroup = new THREE.Group(); wheelGroup.position.set(0, modern ? 0.82 : 0.7, 0.36); wheelGroup.rotation.x = 0.5; body.add(wheelGroup);
