@@ -19,14 +19,15 @@ for (const [id, opp, laps] of [['serra-alta', 19, 2], ['porto', 11, 2], ['vale-v
             if (lastOrder && race.phase === 'running') { const a = lastOrder.split(','), b = order.split(','); for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) { overtakes++; break; } }
             lastOrder = order;
         }
-        if (race.entities.every((e) => e.finished)) break;
+        if (race.entities.every((e) => e.finished || e.out)) break;
     }
     void recovers;
     const st = race.standings();
     const secs = (Date.now() - t0) / 1000, simSecs = steps / 240;
     console.log(`— ${track.name}: ${opp + 1} carros, ${laps} voltas (simulado ${simSecs.toFixed(0)} s em ${secs.toFixed(1)} s de computador)`);
     check(lights === 5, 'largada com as cinco luzes');
-    check(st.every((e) => e.finished), `todos terminaram (${st.filter((e) => e.finished).length}/${st.length})`);
+    const outs = st.filter((e) => e.out);
+    check(st.every((e) => e.finished || e.out) && outs.length <= Math.ceil(st.length / 4), `todos terminaram ou abandonaram (${st.filter((e) => e.finished).length} terminaram, ${outs.length} abandono${outs.length === 1 ? '' : 's'}${outs.length ? ': ' + outs.map((e) => e.driver.short + ' ' + e.out).join(', ') : ''})`);
     const best = Math.min(...st.map((e) => e.bestLap ?? 1e9));
     check(best < 200, `melhor volta da corrida ${fmt(best)}`);
     check(overtakes > 0, `${overtakes} mudanças de posição durante a corrida`);

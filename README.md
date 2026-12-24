@@ -111,6 +111,16 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Adversários que quebram, rodam e abandonam
+
+Os adversários também têm problemas, numa média de um abandono por corrida de 5 voltas:
+
+- **Quebras mecânicas** (motor, câmbio, hidráulica, freios, parte elétrica): o carro perde ritmo (o motor solta fumaça), encosta na beira da pista e abandona.
+- **Erros de pilotagem**: na entrada de uma curva rápida a traseira escapa e o carro roda. Às vezes ele se recupera; às vezes vai para o muro e o acidente é grave, com resgate. É mais comum na dificuldade fácil.
+- **Batidas entre adversários** com os dois andando no sentido da pista podem virar acidente grave. Quem fica com a suspensão destruída encosta e abandona.
+
+A tela e o rádio avisam (quebra, rodada logo à frente, abandono), e o resultado mostra cada abandono com o motivo.
+
 ### Acidentes graves
 
 Na corrida, com danos ligados, uma pancada muito forte (de frente para o muro acima de ~110 km/h, ou uma batida violenta envolvendo o seu carro) vira **acidente grave**: o carro capota ou rodopia, perde rodas, espalha destroços e faíscas e fica parado soltando fumaça. Entra a **bandeira amarela** (os adversários tiram o pé no trecho) e o **resgate**: a viatura com giroflex vem pela beira da pista, os socorristas atendem o piloto e o carro é retirado.

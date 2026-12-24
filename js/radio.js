@@ -205,6 +205,9 @@ export class Engineer {
                     this.say(`Bandeira amarela! Acidente forte com ${ev.entity.driver.name}${ahead < 900 ? ', logo à frente' : ''}. Tire o pé no trecho e cuidado com os destroços e o resgate na pista.`, { key: 'acidente', cooldown: 6, prio: 3 });
                 }
                 break;
+            case 'quebra': if (!me) this.say(`${ev.entity.driver.name} está com problema de ${ev.reason}, perdendo muito ritmo.${ev.entity.pos > p.pos ? '' : ' Pode ser a nossa chance de ganhar posição.'}`, { key: 'quebra', cooldown: 8, prio: 2 }); break;
+            case 'abandono': if (!me) this.say(`${ev.entity.driver.name} abandonou: ${ev.reason}. Encostou fora da pista, cuidado ao passar.`, { key: 'abandono', cooldown: 8, prio: 2 }); break;
+            case 'rodada': if (!me) { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; if (ds < 700) this.say(`${ev.entity.driver.name} rodou logo à frente, atenção!`, { key: 'rodada', cooldown: 6, prio: 3 }); } break;
             case 'motor-esforco': if (me) {
                 const manual = !race.player.car.assists.autoGear, oval = this.c.track && this.c.track.oval;
                 const dica = manual ? 'Troque de marcha uns quinhentos giros antes do limite' : oval ? 'Use o vácuo dos carros da frente e alivie um pouco no fim das retas' : 'Tire um pouco o pé no fim das retas, antes da frenagem';

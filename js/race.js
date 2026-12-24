@@ -58,6 +58,17 @@ export class Race {
         });
         this.player = this.entities.find((e) => e.isPlayer);
         if (this.player && !this.opts.autopilot) this.player.car.engineWear = this.opts.damage !== false;   // desgaste do motor por giro alto (com danos ligados)
+        // quebras mecânicas dos adversários (corrida com danos): cada carro tem uma pequena chance por volta
+        if (race && opts.damage !== false) {
+            const TYPES = ['motor', 'motor', 'câmbio', 'hidráulica', 'freios', 'parte elétrica'];
+            for (const e of this.entities) {
+                if (e.isPlayer) continue;
+                if (Math.random() < 1 - Math.pow(1 - 0.0075, opts.laps)) {
+                    e.failAt = (0.12 + Math.random() * 0.83) * opts.laps * track.length;   // em que ponto da corrida quebra
+                    e.failType = TYPES[Math.floor(Math.random() * TYPES.length)];
+                }
+            }
+        }
         // chuva: menos aderência para todos (os adversários também tiram o pé)
         this.weather = opts.weather || 'seco';
         this.grip = this.weather === 'chuva' ? 0.74 : 1;
@@ -156,6 +167,7 @@ export class Race {
                 else cmd = e.ai.control(ents, DT, this.time);
             }
             if (e.finished && !e.isPlayer) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.5) }; // volta de desaceleração
+            if (!e.isPlayer && this.mode === 'corrida' && this.phase === 'running' && !e.finished) cmd = this.aiTrouble(e, cmd);
             // bandeira amarela: os adversários tiram o pé perto do acidente
             if (this.yellow && this.time < this.yellow.until && (!e.isPlayer || this.opts.autopilot)) {
                 let ds = this.yellow.s - e.s; if (ds < -L / 2) ds += L; else if (ds > L / 2) ds -= L;
@@ -268,7 +280,7 @@ export class Race {
         if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished && !e.pit) {
             const stuck = car.speed < 2.5 || Math.abs(n.lat) > tr.width / 2 + 6 || Math.abs(Math.atan2(car.vy, Math.abs(car.vx))) > 1.2;
             e.stuckT = stuck ? e.stuckT + DT : Math.max(0, e.stuckT - DT * 2);
-            if (e.stuckT > 2.5 && !e.out) this.recover(e);
+            if (e.stuckT > 2.5 && !e.out && !e.failing) this.recover(e);
         }
     }
 
@@ -281,8 +293,12 @@ export class Race {
         const fresh = (x) => x.safeT != null && this.time - x.safeT < 4;
         const other = w.other;
         // entre dois adversários (rodadas da direção automática), só dano comum; com o jogador envolvido, ou no muro, vale o acidente grave
-        const aiOnly = other && !e.isPlayer && !other.isPlayer;
-        if (this.mode === 'corrida' && !e.out && !e.finished && this.phase === 'running' && v > 30 && !fresh(e) && !(other && fresh(other)) && !aiOnly) { this.wreck(e, v, w); return; }
+        // entre dois adversários só conta se for batida de verdade: os dois andando no sentido da pista
+        // (carro rodado, virado de lado ou de ré, é coisa da direção automática e só leva dano comum)
+        const aligned = (x) => { let dy = x.car.yaw - this.track.heading[x.idx]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; return Math.abs(dy) < 0.6 && x.car.vx > 15; };
+        const aiOnly = other && !e.isPlayer && !other.isPlayer && !(aligned(e) && aligned(other));
+        const afterMistake = !e.isPlayer && e.mistakeT != null && this.time - e.mistakeT < 4;   // rodou e foi para o muro
+        if (this.mode === 'corrida' && !e.out && !e.finished && this.phase === 'running' && v > (limit >= 10 && afterMistake ? 16 : 30) && !fresh(e) && !(other && fresh(other)) && !aiOnly) { this.wreck(e, v, w); return; }
         const d = e.car.dmg, amt = (v - limit) * 0.06;
         const lateral = Math.abs(w.nl) > Math.abs(w.nf) * 1.2;
         const push = (part, before, after, extra = {}) => { if (Math.floor(after * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, part, damage: after, ...extra }); };
@@ -292,8 +308,52 @@ export class Race {
         const left = w.nl > 0, front = w.lon >= 0;
         const wi = (front ? 0 : 2) + (left ? 0 : 1);
         const b = d.susp[wi]; d.susp[wi] = Math.min(1, b + amt * 0.8); push('suspensao', b, d.susp[wi], { wheel: wi });
+        // adversário com a suspensão destruída: encosta e abandona
+        if (!e.isPlayer && d.susp[wi] >= 0.9 && e.failAt == null && this.mode === 'corrida') { e.failAt = 0; e.failType = 'suspensão quebrada na batida'; }
         if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }
     }
+    // adversário com problema: quebra mecânica (perde ritmo, encosta e abandona) ou erro de pilotagem (roda)
+    aiTrouble(e, cmd) {
+        const tr = this.track, c = e.car;
+        if (e.failAt != null && !e.failing && e.progress > e.failAt && !e.pit) {
+            const half = tr.width / 2;
+            // encosta do lado de fora da próxima curva... ou do lado em que já está
+            const side = e.lat >= 0 ? 1 : -1;
+            e.failing = { t: 0, latT: side * Math.min(tr.wallAt(e.idx, side) - 1.4, half + (tr.street ? 1.6 : 3.2)) };
+            if (e.failType === 'motor') c.dmg.engine = Math.max(c.dmg.engine, 0.85);
+            this.events.push({ type: 'quebra', entity: e, reason: e.failType });
+        }
+        if (e.failing) {
+            const f = e.failing; f.t += DT;
+            // perde força, vai para a beira da pista e para
+            let dy = c.yaw - tr.heading[e.idx]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+            const steer = Math.max(-0.5, Math.min(0.5, -0.07 * (f.latT - e.lat) + 1.4 * dy));
+            const v = c.speed, brake = v > 30 ? 0.35 : v > 6 ? 0.2 : 0.6;
+            if (v < 0.8 || f.t > 25) this.retire(e, e.failType);
+            return { throttle: f.t < 2 ? 0.25 : 0, brake: f.t < 1.5 ? 0 : brake, steer };
+        }
+        // erro de pilotagem: raro, na entrada de uma curva rápida
+        const i = e.idx, ahead = tr.refSpeed[(i + 40) % tr.n];
+        if (c.speed > 45 && ahead < c.speed - 12 && (this.time - (e.lastMistakeCheck || 0)) > 1) {
+            e.lastMistakeCheck = this.time;
+            const chance = { facil: 0.012, medio: 0.007, dificil: 0.004 }[this.opts.difficulty] ?? 0.007;
+            if (Math.random() < chance) {
+                // a traseira escapa e o carro sai para o lado de fora da curva (onde fica o muro)
+                const out = tr.curv[(i + 30) % tr.n] > 0 ? -1 : 1, dir = Math.random() < 0.5 ? -1 : 1;
+                c.r += dir * (0.8 + Math.random() * 0.6); c.vy += out * (2 + Math.random() * 3); c.spinOutT = 1.2 + Math.random() * 0.7;
+                e.mistakeT = this.time;
+                this.events.push({ type: 'rodada', entity: e });
+            }
+        }
+        return cmd;
+    }
+    // abandono sem batida (quebra): o carro fica parado fora do traçado
+    retire(e, reason) {
+        if (e.out) return;
+        e.out = reason; e.outT = this.time; e.outProgress = e.progress; e.failing = null; e.boxReq = false;
+        this.events.push({ type: 'abandono', entity: e, reason });
+    }
+
     // acidente grave: dano irrecuperável, piloto atendido pelo resgate, bandeira amarela no trecho
     wreck(e, v, w) {
         const d = e.car.dmg;

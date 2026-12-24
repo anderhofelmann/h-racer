@@ -162,6 +162,7 @@ export class Car {
 
         // ── câmbio ──
         if (this.shiftT > 0) this.shiftT -= dt;
+        if (this.spinOutT > 0) this.spinOutT -= dt;
         const wheelRpm = (this.vx / s.wheelR) * 60 / (2 * Math.PI);
         if (as.autoGear) {
             // câmbio automático: segurar o freio com o carro parado engata a ré; acelerar parado volta para a 1ª
@@ -261,7 +262,8 @@ export class Car {
             const alpha = Math.atan2(wvy, Math.max(Math.abs(wvx), vxEff * 0.5) );
             t.alpha = alpha;
             const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1)   // env.grip: pista molhada
-                * (this.dmg.flat[i] ? 0.35 : 1) * (1 - 0.3 * this.dmg.susp[i]);   // pneu furado / suspensão torta
+                * (this.dmg.flat[i] ? 0.35 : 1) * (1 - 0.3 * this.dmg.susp[i])   // pneu furado / suspensão torta
+                * (i >= 2 && this.spinOutT > 0 ? 0.3 : 1);   // erro do piloto: a traseira escapa
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
             const Ba = s.pacB * (front ? 1 : 3.0) * alpha;   // pneus traseiros (mais largos) bem mais rígidos de lado: a traseira acompanha a trajetória e o carro gira em volta dela

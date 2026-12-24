@@ -243,6 +243,9 @@ function handleEvents() {
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
         else if (ev.type === 'acidente') crashEvent(ev);
+        else if (ev.type === 'quebra') toast(ev.entity.driver.name + ' com problema de ' + ev.reason + ', perdendo ritmo', 4);
+        else if (ev.type === 'abandono') toast('ABANDONO · ' + ev.entity.driver.name + ' (' + ev.reason + ')', 4);
+        else if (ev.type === 'rodada' && ev.entity !== race.player) { const c = ev.entity.car, p = race.player.car; if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < 400 * 400) toast(ev.entity.driver.name + ' rodou!', 3); }
         else if (ev.type === 'chegada' && ev.entity.isPlayer) { toast('Você terminou em ' + ev.entity.pos + 'º'); st.resultsT = 3; }
     }
     if (st.eng) for (const ev of race.events) st.eng.event(ev);
@@ -490,7 +493,7 @@ function showResults() {
         let time;
         const pen = e.penalty ? ` <small style="color:#FF8A5C">(+${e.penalty} s)</small>` : '';
         if (k === 0) time = fmt(e.finishTime + e.penalty) + pen;
-        else if (e.out) time = '<span style="color:#FF8A80">ABANDONO · acidente</span>';
+        else if (e.out) time = '<span style="color:#FF8A80">ABANDONO · ' + e.out + '</span>';
         else if (e.finished && e.finishLaps < leader.finishLaps) { const n = leader.finishLaps - e.finishLaps; time = '+' + n + (n > 1 ? ' voltas' : ' volta') + pen; }
         else if (e.finished) time = fmt(e.finishTime + e.penalty - leader.finishTime - leader.penalty, true) + pen;
         else { const laps = Math.floor((leader.progress - e.progress) / track.length); time = laps >= 1 ? '+' + laps + (laps > 1 ? ' voltas' : ' volta') : '+' + ((leader.progress - e.progress) / Math.max(20, e.car.speed)).toFixed(1).replace('.', ',') + ' (na pista)'; }
