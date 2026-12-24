@@ -18,6 +18,52 @@ function taper(wB, hB, wF, hF, len, dropF = 0) {
     return g;
 }
 
+// forma lisa "puxada" ao longo do carro: seções arredondadas (superelipse) com transição suave
+// secs: [{ z, w, h, y }] da frente para trás; x0 desloca para o lado (laterais)
+function loft(secs, { x0 = 0, n = 2.8, seg = 22, sub = 6 } = {}) {
+    const cr = (a, b, c, d, u) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+    const rings = [];
+    for (let i = 0; i < secs.length - 1; i++) {
+        const s0 = secs[Math.max(0, i - 1)], s1 = secs[i], s2 = secs[i + 1], s3 = secs[Math.min(secs.length - 1, i + 2)];
+        for (let k = 0; k < sub; k++) {
+            const u = k / sub;
+            rings.push({ z: s1.z + (s2.z - s1.z) * u, w: Math.max(0.01, cr(s0.w, s1.w, s2.w, s3.w, u)), h: Math.max(0.01, cr(s0.h, s1.h, s2.h, s3.h, u)), y: cr(s0.y, s1.y, s2.y, s3.y, u) });
+        }
+    }
+    rings.push(secs[secs.length - 1]);
+    const pos = [], idx = [];
+    const e = 2 / n;
+    for (const r of rings) for (let j = 0; j < seg; j++) {
+        const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        pos.push(x0 + (r.w / 2) * Math.sign(c) * Math.abs(c) ** e, r.y + (r.h / 2) * Math.sign(s) * Math.abs(s) ** e, r.z);
+    }
+    for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < seg; j++) {
+        const a = i * seg + j, b = i * seg + (j + 1) % seg, c = a + seg, d = b + seg;
+        idx.push(a, c, b, b, c, d);
+    }
+    // tampas nas pontas
+    for (const [ri, flip] of [[0, false], [rings.length - 1, true]]) {
+        const ci = pos.length / 3; pos.push(x0, rings[ri].y, rings[ri].z);
+        for (let j = 0; j < seg; j++) { const a = ri * seg + j, b = ri * seg + (j + 1) % seg; if (flip) idx.push(ci, b, a); else idx.push(ci, a, b); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+
+// pneu com ombro arredondado (torneado)
+function tireGeometry(r, w) {
+    const pts = [];
+    const sh = Math.min(0.06, w * 0.18);
+    pts.push(new THREE.Vector2(r * 0.6, -w / 2));
+    for (let k = 0; k <= 6; k++) { const a = (k / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - sh + Math.sin(a) * sh, -w / 2 + sh - Math.cos(a) * sh)); }
+    for (let k = 0; k <= 6; k++) { const a = (k / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - sh + Math.cos(a) * sh, w / 2 - sh + Math.sin(a) * sh)); }
+    pts.push(new THREE.Vector2(r * 0.6, w / 2));
+    return new THREE.LatheGeometry(pts, 32);
+}
+
 function numberTexture(num, bg, fg) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const x = c.getContext('2d');
@@ -35,7 +81,9 @@ export function createCar(opts = {}) {
     const mk = (color, rough = 0.45, metal = 0.1) => new THREE.MeshStandardMaterial({
         color, roughness: rough, metalness: metal, transparent: ghost, opacity: ghost ? 0.33 : 1, depthWrite: !ghost,
     });
-    const M = { paint: mk(paint, 0.35, 0.25), accent: mk(accentC, 0.35, 0.2), carbon: mk(0x15181d, 0.6, 0.2), tire: mk(0x111215, 0.9, 0), rim: mk(0x2c3038, 0.4, 0.7), metal: mk(0x8a9099, 0.35, 0.8), red: mk(0xff2222, 0.4, 0) };
+    // pintura com verniz (reflexo brilhante por cima da cor)
+    const paintMat = ghost ? mk(paint, 0.35, 0.25) : new THREE.MeshPhysicalMaterial({ color: paint, roughness: 0.32, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.07 });
+    const M = { paint: paintMat, accent: mk(accentC, 0.35, 0.2), carbon: mk(0x15181d, 0.6, 0.2), tire: mk(0x111215, 0.9, 0), rim: mk(0x2c3038, 0.4, 0.7), metal: mk(0x8a9099, 0.35, 0.8), red: mk(0xff2222, 0.4, 0) };
     if (ghost) for (const m of Object.values(M)) { m.color.lerp(new THREE.Color(0x9fd8ff), 0.6); m.emissive = new THREE.Color(0x163a55); }
 
     const root = new THREE.Group();          // posição e direção (yaw)
@@ -45,21 +93,30 @@ export function createCar(opts = {}) {
 
     // assoalho e fundo plano
     add(new THREE.BoxGeometry(1.42, 0.05, 3.5), M.carbon, 0, 0.07, -0.25);
-    // monocoque e bico
-    add(taper(0.78, 0.46, 0.5, 0.36, 1.7), M.paint, 0, 0.36, 0.55);
-    add(taper(0.46, 0.3, 0.2, 0.14, 1.35, 0.06), M.paint, 0, 0.3, 2.05);
-    add(taper(0.2, 0.14, 0.12, 0.08, 0.3, 0.02), M.accent, 0, 0.23, 2.86);
-    // laterais (sidepods)
+    // corpo inteiro, liso: bico, monocoque e tampa do motor numa peça só
+    add(loft([
+        { z: 2.98, w: 0.1, h: 0.07, y: 0.2 }, { z: 2.6, w: 0.2, h: 0.14, y: 0.24 }, { z: 2.0, w: 0.32, h: 0.24, y: 0.3 },
+        { z: 1.3, w: 0.52, h: 0.36, y: 0.35 }, { z: 0.75, w: 0.74, h: 0.44, y: 0.38 }, { z: 0.05, w: 0.82, h: 0.5, y: 0.4 },
+        { z: -0.55, w: 0.58, h: 0.62, y: 0.5 }, { z: -1.3, w: 0.44, h: 0.44, y: 0.48 }, { z: -2.0, w: 0.22, h: 0.22, y: 0.42 }, { z: -2.25, w: 0.12, h: 0.12, y: 0.4 },
+    ]), M.paint, 0, 0, 0);
+    // ponta do bico na cor de destaque
+    add(loft([{ z: 3.02, w: 0.07, h: 0.05, y: 0.195 }, { z: 2.85, w: 0.14, h: 0.1, y: 0.215 }, { z: 2.62, w: 0.205, h: 0.145, y: 0.24 }]), M.accent, 0, 0, 0);
+    // laterais (sidepods) arredondadas, com a boca da entrada de ar
     for (const s of [1, -1]) {
-        add(taper(0.36, 0.34, 0.28, 0.38, 1.6), M.paint, s * 0.52, 0.3, -0.25);
-        add(new THREE.BoxGeometry(0.06, 0.32, 0.05), M.carbon, s * 0.55, 0.3, 0.56);
+        add(loft([
+            { z: 0.62, w: 0.3, h: 0.34, y: 0.31 }, { z: 0.35, w: 0.42, h: 0.4, y: 0.32 }, { z: -0.3, w: 0.4, h: 0.36, y: 0.3 },
+            { z: -1.0, w: 0.26, h: 0.24, y: 0.25 }, { z: -1.6, w: 0.1, h: 0.12, y: 0.2 },
+        ], { x0: s * 0.5 }), M.paint, 0, 0, 0);
+        add(loft([{ z: 0.64, w: 0.22, h: 0.26, y: 0.31 }, { z: 0.6, w: 0.24, h: 0.28, y: 0.31 }], { x0: s * 0.5 }), M.carbon, 0, 0, 0);
+        // faixa de destaque na lateral
+        add(new THREE.BoxGeometry(0.012, 0.06, 0.9), M.accent, s * 0.705, 0.36, -0.05);
     }
-    // tampa do motor e entrada de ar acima do piloto
-    add(taper(0.32, 0.22, 0.72, 0.55, 1.9, -0.08), M.paint, 0, 0.52, -1.0);
-    add(taper(0.3, 0.42, 0.34, 0.36, 0.45), M.accent, 0, 0.82, -0.18);
+    // entrada de ar acima do piloto
+    add(loft([{ z: -0.2, w: 0.26, h: 0.22, y: 0.88 }, { z: -0.35, w: 0.3, h: 0.34, y: 0.84 }, { z: -0.75, w: 0.22, h: 0.3, y: 0.78 }, { z: -1.15, w: 0.08, h: 0.1, y: 0.72 }]), M.accent, 0, 0, 0);
+    add(loft([{ z: -0.18, w: 0.18, h: 0.15, y: 0.88 }, { z: -0.21, w: 0.19, h: 0.16, y: 0.88 }]), M.carbon, 0, 0, 0);
     add(new THREE.BoxGeometry(0.03, 0.3, 1.0), M.accent, 0, 0.78, -1.15);
     // cockpit (abertura) e encosto
-    add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.6, 0.32);
+    add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.645, 0.32);
     // asa dianteira
     add(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.carbon, 0, 0.11, 2.92);
     for (const s of [1, -1]) {
@@ -112,7 +169,7 @@ export function createCar(opts = {}) {
     for (const [x, z, w] of defs) {
         const pivot = new THREE.Group(); pivot.position.set(x, s.wheelR, z); root.add(pivot);
         const spin = new THREE.Group(); pivot.add(spin);
-        const tire = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR, s.wheelR, w, 28), M.tire);
+        const tire = new THREE.Mesh(tireGeometry(s.wheelR, w), M.tire);
         tire.rotation.z = Math.PI / 2; tire.castShadow = !ghost; spin.add(tire);
         const rim = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * 0.62, s.wheelR * 0.62, w + 0.01, 18), M.rim);
         rim.rotation.z = Math.PI / 2; spin.add(rim);

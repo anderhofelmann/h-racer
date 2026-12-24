@@ -1,7 +1,7 @@
 # H-Racer
 
 > [!WARNING]
-> **Versão alfa (0.1.0-alfa), etapa 2 de 3.** Três pistas, treino, contra o relógio com carro fantasma e corrida contra até 19 adversários. O campeonato vem na próxima etapa.
+> **Versão alfa (0.1.0-alfa), etapas 1 a 3 prontas.** Três pistas, treino, contra o relógio, corrida contra até 19 adversários, campeonato, replay, volante e celular. Testado em navegador automatizado; o retorno de quem joga vai guiar os próximos ajustes.
 
 **Simulador de corrida de fórmula no navegador, com física realista.** Carro, equipes, pilotos e circuitos são originais. Feito com [Three.js](https://threejs.org) e física escrita para o jogo, sem instalar nada: roda no Linux, no Windows e no Mac, no Firefox, Chrome ou Edge.
 
@@ -15,7 +15,25 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 |---|---|
 | ![Câmera atrás do carro](docs/atras.png) | ![Câmera no cockpit](docs/cockpit.png) |
 
+| Campeonato | Replay com câmera de TV |
+|---|---|
+| ![Tabela do campeonato](docs/campeonato.png) | ![Replay com câmera na beira da pista](docs/replay.png) |
+
+| No celular |
+|---|
+| ![Controles de toque no celular deitado](docs/celular.png) |
+
 ## O que já tem
+
+### Etapa 3: campeonato, replay, volante e celular
+
+- **Campeonato:** temporada nas três pistas com 5, 11 ou 19 adversários. Pontos para os dez primeiros (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) e mais 1 para a volta mais rápida. Tabelas de pilotos e de equipes, e o grid de cada etapa segue a classificação. A temporada fica salva no navegador: dá para parar e continuar depois.
+- **Resultado completo:** quando você cruza a linha, os outros terminam a volta antes de aparecer o resultado.
+- **Replay** da corrida inteira, com todos os carros. Câmeras de TV na beira da pista (com zoom), atrás do carro e a bordo; escolha qualquer piloto, pause, avance e mude a velocidade (¼× a 4×).
+- **Volante e pedais:** calibração guiada (gire, pise o acelerador, pise o freio, aperte as borboletas) e ajuste do giro do volante (180° a 1080°).
+- **Vibração** no controle (batidas e zebras) e no celular.
+- **Celular e tablet:** pedais na tela, direção arrastando o dedo ou inclinando o aparelho, tela cheia ao largar e menu que cabe com o celular deitado.
+- **Carro com acabamento novo:** carroceria lisa, pintura com verniz e pneus arredondados.
 
 ### Etapa 2: corrida
 
@@ -50,16 +68,18 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ## Controles
 
-| Comando | Teclado | Controle |
-|---|---|---|
-| Acelerar | ↑ ou W | Gatilho direito |
-| Frear | ↓ ou S | Gatilho esquerdo |
-| Virar | ← → ou A D | Alavanca esquerda |
-| Marcha + / − (câmbio manual) | E / Q | A / X |
-| Asa móvel (na zona) | Espaço | B |
-| Câmera | C | Y |
-| Voltar à pista | R | Select |
-| Pausa | Esc | Start |
+| Comando | Teclado | Controle | Celular |
+|---|---|---|---|
+| Acelerar | ↑ ou W | Gatilho direito | Botão ACELERAR |
+| Frear | ↓ ou S | Gatilho esquerdo | Botão FREIO |
+| Virar | ← → ou A D | Alavanca esquerda | Arrastar o dedo no lado esquerdo (ou inclinar) |
+| Marcha + / − (câmbio manual) | E / Q | A / X ou RB / LB | Botões + e − |
+| Asa móvel (na zona) | Espaço | B | Botão ASA |
+| Câmera | C | Y | CÂM |
+| Voltar à pista | R | Select | PISTA |
+| Pausa | Esc | Start | II |
+
+**Volante:** em Ajustes → Volante e pedais, clique em **Calibrar** e siga os passos. Depois ajuste o **giro do volante** para o mesmo valor configurado no programa do seu volante (900° é o mais comum).
 
 ## Instalar na hospedagem
 
@@ -83,11 +103,12 @@ Depois abra `http://localhost:8000` no navegador. Abrir o `index.html` direto do
 node tests/physics_test.mjs
 node tests/track_test.mjs
 node tests/race_test.mjs
+node tests/championship_test.mjs
 ```
 
-## Próximas etapas
+## Ideias para depois
 
-3. Campeonato (temporada nas três pistas, com pontos), volante com ajuste de rotação, toque na tela do celular, replay e acabamento do carro.
+Mais pistas, chuva e paradas nos boxes, multijogador e força no volante (force feedback). Mande sugestões!
 
 ## Licença
 

@@ -7,7 +7,7 @@
 <meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=1">
+<link rel="stylesheet" href="css/estilo.css?v=2">
 </head>
 <body>
 <canvas id="tela" aria-label="Pista 3D"></canvas>
@@ -23,7 +23,7 @@
     <button class="item" data-acao="treino"><span><b>Treino livre</b><small>Ande à vontade e conheça a pista</small></span></button>
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
     <button class="item" data-acao="corrida"><span><b>Corrida</b><small>Largada parada contra até 19 adversários</small></span></button>
-    <button class="item desligado" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span><i>ETAPA 3</i></button>
+    <button class="item" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span></button>
     <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
   </nav>
   <aside class="cartao pista">
@@ -37,7 +37,7 @@
     </div>
     <div class="dois"><button data-pista="-1" aria-label="Pista anterior">Anterior</button><button data-pista="1" aria-label="Próxima pista">Próxima</button></div>
   </aside>
-  <footer class="rodape">Teclado: setas ou W A S D · controle de videogame: conecte e aperte um botão</footer>
+  <footer class="rodape">Teclado: setas ou W A S D · controle ou volante: conecte e aperte um botão · celular: deite a tela</footer>
 </section>
 
 <!-- preparação da corrida -->
@@ -54,12 +54,18 @@
   </div>
 </section>
 
+<!-- campeonato -->
+<section id="camp" class="cheia escuro escondido" aria-label="Campeonato">
+  <div class="cartao camp"><h2>CAMPEONATO</h2><div id="campCorpo"></div></div>
+</section>
+
 <!-- resultado -->
 <section id="resultado" class="cheia escuro escondido" aria-label="Resultado da corrida">
   <div class="cartao resultado">
     <h2 id="resTitulo">RESULTADO</h2>
     <div class="cinza" id="resSub"></div>
-    <div class="dois"><button class="principal" data-acao="correr-de-novo">Correr de novo</button><button data-acao="sair">Voltar ao menu</button></div>
+    <div class="dois" id="resBotoes"><button class="principal" data-acao="correr-de-novo">Correr de novo</button><button data-acao="ver-replay">Ver o replay</button><button data-acao="sair">Voltar ao menu</button></div>
+    <div class="dois escondido" id="resBotoesCamp"><button class="principal" data-acao="camp-continuar">Ver o campeonato</button><button data-acao="ver-replay">Ver o replay</button></div>
     <div class="tabela-res" id="resTabela"></div>
   </div>
 </section>
@@ -90,11 +96,48 @@
         <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
       </div>
       <div class="cartao">
+        <span class="rotulo">VOLANTE E PEDAIS</span>
+        <div class="linha"><span class="cinza" id="volStatus">Nenhum volante calibrado</span><button class="pequeno" id="volCalibrar">Calibrar</button></div>
+        <div class="calib escondido" id="volCalib"><b id="volPasso"></b><div class="barra"><i id="volBarra"></i></div><button class="pequeno" id="volCancelar">Cancelar</button></div>
+        <label class="faixa"><span>Giro do volante <b id="volGiroTxt">900°</b></span><input type="range" id="volGiro" min="180" max="1080" step="30"></label>
+        <label class="chave"><span>Vibração (controle e celular)</span><input type="checkbox" id="optVibrar"><i></i></label>
+        <span class="rotulo" style="margin-top:6px">NO CELULAR, VIRAR</span>
+        <div class="dois"><button data-toque-dir="arrastar">Arrastando o dedo</button><button data-toque-dir="inclinar">Inclinando o celular</button></div>
+      </div>
+      <div class="cartao">
         <div class="tabela" id="tabelaControles"></div>
       </div>
     </div>
   </div>
 </section>
+
+<!-- replay -->
+<div id="replay" class="escondido">
+  <div class="rp-topo"><span class="rp-selo">REPLAY</span><span id="rpCarro"></span></div>
+  <div class="rp-barra">
+    <button data-rp="play" id="rpPlay" aria-label="Tocar ou pausar">II</button>
+    <button data-rp="voltar" aria-label="Voltar 10 segundos">−10s</button>
+    <button data-rp="avancar" aria-label="Avançar 10 segundos">+10s</button>
+    <input type="range" id="rpLinha" min="0" max="1000" value="0" aria-label="Linha do tempo">
+    <span id="rpTempo">0:00</span>
+    <button data-rp="vel" id="rpVel">1×</button>
+    <button data-rp="cam" id="rpCam">TV</button>
+    <button data-rp="ant" aria-label="Carro anterior">◀</button>
+    <button data-rp="prox" aria-label="Próximo carro">▶</button>
+    <button data-rp="sair" class="rp-sair">Sair</button>
+  </div>
+</div>
+
+<!-- controles de toque (celular e tablet) -->
+<div id="toque" class="escondido" aria-hidden="true">
+  <div class="toque-dir" data-toque="direcao"><span class="toque-botao"></span><small>arraste para virar</small></div>
+  <div class="toque-topo"><button data-tecla="pause">II</button><button data-tecla="camera">CÂM</button><button data-tecla="reset">PISTA</button></div>
+  <button class="toque-asa" data-pedal="drs">ASA</button>
+  <button class="toque-freio" data-pedal="brake">FREIO</button>
+  <button class="toque-acel" data-pedal="throttle">ACELERAR</button>
+  <div class="toque-marchas"><button data-tecla="downshift">−</button><button data-tecla="upshift">+</button></div>
+</div>
+<div id="girar" class="escondido">Gire o celular para jogar deitado</div>
 
 <!-- painel da corrida -->
 <div id="hud" class="escondido">
@@ -136,6 +179,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=1"></script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

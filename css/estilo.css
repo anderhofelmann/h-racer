@@ -108,6 +108,63 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 #hud.cockpit .velo, #hud.cockpit .pneus, #hud.cockpit .mapa { display: none; }
 #hud.limpo > *:not(.toast) { display: none; }
 
+/* replay */
+#replay { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+#replay > * { pointer-events: auto; }
+.rp-topo { position: absolute; top: 20px; left: 24px; display: flex; align-items: center; gap: 12px; background: rgba(10,13,18,0.82); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 700 20px 'Barlow Condensed'; }
+.rp-selo { background: #FF2E2E; color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 15px; letter-spacing: 1.5px; animation: piscar 1.4s infinite; }
+@keyframes piscar { 50% { opacity: 0.45; } }
+.rp-topo i { display: inline-block; width: 5px; height: 18px; border-radius: 2px; vertical-align: -3px; margin-right: 8px; }
+.rp-barra { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(1000px, 94vw); display: flex; align-items: center; gap: 8px; background: rgba(10,13,18,0.86); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.rp-barra button { min-width: 44px; height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: #0F131A; font-weight: 700; font-size: 14px; }
+.rp-barra .rp-sair { background: var(--orange); color: var(--bg); border-color: var(--orange); }
+.rp-barra input { flex: 1; accent-color: var(--orange); min-width: 60px; }
+#rpTempo { font: 700 17px 'Barlow Condensed'; min-width: 92px; text-align: center; }
+
+/* volante */
+button.pequeno { min-height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: #0F131A; font-weight: 600; font-size: 13px; }
+.calib { display: flex; flex-direction: column; gap: 8px; background: #0F131A; border: 1px solid var(--blue); border-radius: 10px; padding: 12px; }
+.calib .barra { height: 6px; background: #222937; border-radius: 3px; overflow: hidden; } .calib .barra i { display: block; height: 100%; width: 0; background: var(--blue); transition: width 0.3s; }
+
+/* toque */
+#toque { position: fixed; inset: 0; z-index: 6; touch-action: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+#toque > * { pointer-events: auto; }
+.toque-dir { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%; }
+.toque-dir small { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); color: rgba(255,255,255,0.45); font-size: 12px; }
+.toque-botao { position: absolute; left: 30%; top: 55%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.45); background: rgba(13,16,22,0.35); }
+.toque-botao.ativo { border-color: var(--orange); background: rgba(255,106,43,0.25); }
+#toque button { border-radius: 14px; border: 2px solid rgba(255,255,255,0.35); background: rgba(13,16,22,0.5); color: #fff; font: 800 16px 'Barlow Condensed', sans-serif; letter-spacing: 1px; }
+#toque button.ativo { background: rgba(255,106,43,0.55); border-color: var(--orange); }
+.toque-acel { position: absolute; right: 18px; bottom: 18px; width: 120px; height: 150px; }
+.toque-freio { position: absolute; right: 150px; bottom: 18px; width: 110px; height: 110px; }
+.toque-asa { position: absolute; right: 150px; bottom: 140px; width: 110px; height: 44px; }
+.toque-topo { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+.toque-topo button { width: 62px; height: 40px; }
+.toque-marchas { position: absolute; right: 18px; bottom: 180px; display: flex; gap: 8px; }
+.toque-marchas button { width: 56px; height: 44px; font-size: 22px !important; }
+#girar { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--bg); font: 700 22px 'Barlow Condensed'; text-align: center; padding: 30px; }
+body.toque-ativo #hud .ajudas, body.toque-ativo #hud .tempos .setores { display: none; }
+@media (orientation: portrait) and (pointer: coarse) { body.jogando #girar { display: flex !important; } }
+
+/* campeonato */
+.camp { width: min(980px, 94vw); max-height: 92vh; overflow: auto; }
+.camp h2 { margin: 0; font: italic 800 40px 'Barlow Condensed', sans-serif; }
+.camp .colunas { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+.camp .etapa { font: 700 24px 'Barlow Condensed'; }
+.camp .campeao { background: linear-gradient(90deg, #2A1A12, transparent); border: 1px solid var(--orange); border-radius: 12px; padding: 14px 16px; font: 700 26px 'Barlow Condensed'; }
+.camp .botoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.camp .botoes button, .camp .grupo .tres button { min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: #0F131A; font-size: 14.5px; font-weight: 600; padding: 0 18px; }
+.camp .botoes button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
+.camp .grupo { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.tabela-camp div { display: grid; grid-template-columns: 30px 1fr repeat(var(--rounds, 3), 34px) 48px; gap: 6px; padding: 6px 4px; border-top: 1px solid #222937; font-size: 13.5px; align-items: center; }
+.tabela-camp.equipes div { grid-template-columns: 30px 1fr 48px; }
+.tabela-camp div:first-child { border-top: 0; font-size: 11px; letter-spacing: 1.2px; color: var(--muted); font-weight: 700; }
+.tabela-camp b { text-align: right; } .tabela-camp .voce { background: #2A1A12; border-radius: 8px; }
+.tabela-camp i { display: inline-block; width: 4px; height: 14px; border-radius: 2px; margin-right: 8px; vertical-align: -2px; }
+.tabela-camp .r1 { color: #F2C744; font-weight: 700; } .tabela-camp .r2 { color: #C9D1DC; font-weight: 700; } .tabela-camp .r3 { color: #E0A36E; font-weight: 700; }
+.resultado #resBotoes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabela-res.com-pontos div { grid-template-columns: 40px 1.6fr 1.1fr 1fr 0.9fr 44px; }
+
 /* corrida */
 .prep, .resultado { width: 460px; max-height: 92vh; overflow: auto; }
 .resultado { width: 640px; }
@@ -133,9 +190,32 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .largada span.on { background: #FF2E2E; box-shadow: 0 0 18px #FF2E2E; }
 .largada.vai span { background: #23D160; box-shadow: 0 0 18px #23D160; }
 
+@media (max-height: 520px) {
+  #menu { padding: 14px 22px; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: auto 1fr; gap: 10px 20px; overflow: auto; }
+  #menu .marca { grid-column: 1; } .marca h1 { font-size: 32px !important; } .logo { width: 34px; height: 34px; font-size: 22px; }
+  .menu-lista { gap: 6px !important; } .item { min-height: 0; padding: 7px 14px; } .item b { font-size: 19px; } .item small { font-size: 11.5px; }
+  .pista { grid-column: 2; grid-row: 1 / 3; padding: 12px !important; gap: 6px !important; } .pista svg { max-height: 90px; }
+  #ajustes, #prep, #camp, #resultado { overflow: auto; align-items: flex-start; }
+  body.toque-ativo #hud .pneus { display: none; }
+  #hud .caixa { transform: scale(0.72); }
+  #hud .tempos { transform-origin: top left; } #hud .mapa { transform-origin: top right; }
+  #hud .velo { transform: translateX(-50%) scale(0.72); transform-origin: bottom center; }
+  #hud .pneus { transform-origin: bottom right; } #hud .torre { transform-origin: top left; top: 150px; }
+  #hud .velo { bottom: 6px; }
+}
 @media (max-width: 900px) {
+  .camp .colunas { grid-template-columns: 1fr; }
   #menu { grid-template-columns: 1fr; padding: 24px; overflow: auto; }
   .pista { grid-column: 1; grid-row: auto; }
   .ajustes-grade { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .trilho::after, .chave i::after { transition: none; } }
+
+/* celular deitado: o menu cabe numa tela só, com a pista ao lado */
+@media (max-height: 520px) and (orientation: landscape) {
+  #menu { padding: 12px 20px; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: auto 1fr; gap: 8px 18px; overflow: auto; }
+  #menu .marca { grid-column: 1; }
+  .pista { grid-column: 2; grid-row: 1 / 3; }
+  .menu-lista .item { padding: 6px 14px; }
+  #ajustes .item, #ajustes .ajuda { padding: 8px 12px; }
+}

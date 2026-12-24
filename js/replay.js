@@ -1,0 +1,48 @@
+// H-Racer — replay: grava todos os carros 20 vezes por segundo e escolhe câmeras de TV
+// Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
+const HZ = 20, F = 7; // por carro: x, z, yaw, ângulo do volante, km/h, índice na pista, giro
+
+export class ReplayRecorder {
+    constructor(entities) {
+        this.entities = entities;
+        this.frames = [];          // Float32Array por quadro
+        this.acc = 0;
+        this.max = HZ * 60 * 40;   // até 40 minutos
+    }
+    // chamado a cada passo da física (dt fixo)
+    step(dt) {
+        this.acc += dt;
+        if (this.acc < 1 / HZ - 1e-9 || this.frames.length >= this.max) return;
+        this.acc -= 1 / HZ;
+        const n = this.entities.length, f = new Float32Array(n * F);
+        this.entities.forEach((e, i) => {
+            const c = e.car, o = i * F;
+            f[o] = c.x; f[o + 1] = c.z; f[o + 2] = c.yaw; f[o + 3] = c.steerAngle; f[o + 4] = c.kmh; f[o + 5] = e.idx; f[o + 6] = c.rpm;
+        });
+        this.frames.push(f);
+    }
+    get duration() { return Math.max(0, (this.frames.length - 1) / HZ); }
+    // estado interpolado do carro i no instante t (s)
+    at(i, t) {
+        const k = Math.max(0, Math.min(this.frames.length - 1, t * HZ)), k0 = Math.floor(k), k1 = Math.min(this.frames.length - 1, k0 + 1), a = k - k0;
+        const A = this.frames[k0], B = this.frames[k1], o = i * F;
+        let dy = B[o + 2] - A[o + 2];
+        while (dy > Math.PI) dy -= 2 * Math.PI;
+        while (dy < -Math.PI) dy += 2 * Math.PI;
+        const L = (j) => A[o + j] + (B[o + j] - A[o + j]) * a;
+        return { x: L(0), z: L(1), yaw: A[o + 2] + dy * a, steerAngle: L(3), kmh: L(4), idx: Math.round(a < 0.5 ? A[o + 5] : B[o + 5]), rpm: L(6) };
+    }
+}
+
+// Câmeras de TV na beira da pista: uma a cada ~200 m, do lado de fora da curva, no alto
+export function tvCameras(track) {
+    const cams = [], every = Math.round(200 / 2);
+    for (let i = 60; i < track.n - 20; i += every) {   // começa depois do pórtico da largada
+        let curv = 0;
+        for (let k = -20; k <= 20; k++) curv += track.curv[(i + k + track.n) % track.n];
+        const side = curv > 0 ? -1 : 1;  // curva para a esquerda: câmera do lado direito (fora)
+        const off = side * (track.width / 2 + (track.street ? 2.0 : 9));
+        cams.push({ i, x: track.x[i] + track.leftX(i) * off, z: track.z[i] + track.leftZ(i) * off, y: track.y[i] + (track.street ? 4 : 6.5) });
+    }
+    return cams;
+}

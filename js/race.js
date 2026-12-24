@@ -20,11 +20,17 @@ export class Race {
         const race = this.mode === 'corrida';
         const n = race ? 1 + Math.max(0, Math.min(19, opts.opponents ?? 11)) : 1;
         // ordem do grid: adversários pelo nível; você no lugar escolhido
-        const ais = race ? DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n - 1) : [];
-        const grid = ais.slice();
-        const pos = opts.grid === 'pole' ? 0 : opts.grid === 'meio' ? Math.floor(n / 2) : n - 1;
         const me = { name: 'Você', short: 'VOC', team: 0, number: 7, skill: 1 };
-        grid.splice(pos, 0, me);
+        let grid;
+        if (race && opts.gridOrder) {
+            // ordem dada (campeonato): siglas dos pilotos, com 'VOC' = você
+            grid = opts.gridOrder.map((s) => (s === 'VOC' ? me : DRIVERS.find((d) => d.short === s))).filter(Boolean);
+        } else {
+            const ais = race ? DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n - 1) : [];
+            grid = ais.slice();
+            const pos = opts.grid === 'pole' ? 0 : opts.grid === 'meio' ? Math.floor(n / 2) : n - 1;
+            grid.splice(pos, 0, me);
+        }
         grid.forEach((driver, k) => {
             const car = new Car({ fuel: race ? 30 : 40, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
