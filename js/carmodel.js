@@ -467,12 +467,11 @@ export function createCar(opts = {}) {
                 w.pivot.scale.y = flat ? 0.8 : 0.965;
                 w.pivot.position.y = SPEC.wheelR * (flat ? 0.8 : 0.965) + 0.012 - sd * 0.04;
             });
-            if (!this.dmgSide) this.dmgSide = Math.random() < 0.5 ? 1 : -1;
+            this.dmgSide = D.frontSide || this.dmgSide || 1;   // lado que bateu primeiro (gravado no dano, igual na corrida e no replay)
             const a = wing[this.dmgSide > 0 ? 1 : '-1'], b = wing[this.dmgSide > 0 ? '-1' : 1];
             const show = (arr, on) => arr.forEach((m) => { m.visible = on; });
             show(a.tip, d < 0.2); show(a.flap, d < 0.4); show(a.main, d < 0.55);
             show(b.flap, d < 0.75); show(b.tip, d < 0.9); show(b.main, d < 0.9);
-            if (d < 0.05) this.dmgSide = 0;   // consertado nos boxes: o próximo dano sorteia o lado de novo
         },
         setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
         // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora

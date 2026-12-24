@@ -943,6 +943,8 @@ function replayFrame(dt) {
         const s = rec.at(i, rp.t);
         e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0 }, track.y[s.idx], rp.playing ? dt * rp.speed : 0);
         if (e.model.setLow) e.model.setLow(false);
+        // danos e pneus como estavam naquele instante da corrida
+        if (e.model.setDamage) { e.model.setDamage(s.dmg); e.model.setCompound(s.compound); }
     });
     const f = rec.at(rp.focus, rp.t), fy = track.y[f.idx];
     const focusModel = race.entities[rp.focus].model;

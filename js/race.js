@@ -189,13 +189,14 @@ export class Race {
         // muro / barreira: confere os quatro cantos do carro (bico, rodas de trás), não só o centro
         if (!e.pit) {
             const lx0 = tr.leftX(n.i), lz0 = tr.leftZ(n.i), [fx, fz] = car.forward(), [cx, cz] = car.left();
-            let side = 0, depth = 0, hitLon = 0;
+            let side = 0, depth = 0, hitLon = 0, penF = -9, penR = -9;
             for (const [lon, lat] of [[3.0, 0.95], [3.0, -0.95], [-2.5, 0.85], [-2.5, -0.85], [0, 1.0], [0, -1.0]]) {
                 const ox = fx * lon + cx * lat, oz = fz * lon + cz * lat;
                 const pl = n.lat + ox * lx0 + oz * lz0;             // posição lateral deste canto na pista
                 const ic = ((n.i + Math.round((ox * tr.tx[n.i] + oz * tr.tz[n.i]) / STEP)) % tr.n + tr.n) % tr.n;   // amostra da pista onde está este canto
                 const pen = Math.abs(pl) - (tr.wallAt(ic, pl) - 0.15);
                 if (pen > depth) { depth = pen; side = Math.sign(pl); hitLon = lon; }
+                if (lon > 0) penF = Math.max(penF, pen); else if (lon < 0) penR = Math.max(penR, pen);
             }
             if (depth > 0) {
                 const nx = lx0 * side, nz = lz0 * side;
@@ -207,7 +208,7 @@ export class Race {
                     if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
                     // canto que bateu (bico, traseira ou lateral) e direção da batida no referencial do carro
                     const [fx2, fz2] = car.forward(), [lx2, lz2] = car.left();
-                    this.hurt(e, vn, 10, { lon: hitLon > 1.5 ? 1 : hitLon < -1.5 ? -1 : 0, nf: nx * fx2 + nz * fz2, nl: nx * lx2 + nz * lz2 });
+                    this.hurt(e, vn, 10, { lon: hitLon > 1.5 ? 1 : hitLon < -1.5 ? -1 : (penF >= penR ? 1 : -1), nf: nx * fx2 + nz * fz2, nl: nx * lx2 + nz * lz2 });
                 }
                 e.lat -= side * depth;
             }
@@ -250,10 +251,10 @@ export class Race {
         const d = e.car.dmg, amt = (v - limit) * 0.06;
         const lateral = Math.abs(w.nl) > Math.abs(w.nf) * 1.2;
         const push = (part, before, after, extra = {}) => { if (Math.floor(after * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, part, damage: after, ...extra }); };
-        if (!lateral && w.nf > 0 && w.lon >= 0) { const b = d.front; d.front = Math.min(1, b + amt); push('asa', b, d.front); return; }
+        if (!lateral && w.nf > 0 && w.lon >= 0) { const b = d.front; if (b < 0.01) d.frontSide = w.nl >= 0 ? 1 : -1; d.front = Math.min(1, b + amt); push('asa', b, d.front); return; }   // quebra primeiro o lado da pancada
         if (!lateral && w.nf < 0 && w.lon <= 0) { const b = d.rear; d.rear = Math.min(1, b + amt); push('asa-traseira', b, d.rear); return; }
         // de lado: roda do lado da pancada, na frente ou atrás (no meio, a mais próxima por sorte)
-        const left = w.nl > 0, front = w.lon > 0 || (w.lon === 0 && Math.random() < 0.5);
+        const left = w.nl > 0, front = w.lon >= 0;
         const wi = (front ? 0 : 2) + (left ? 0 : 1);
         const b = d.susp[wi]; d.susp[wi] = Math.min(1, b + amt * 0.8); push('suspensao', b, d.susp[wi], { wheel: wi });
         if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }

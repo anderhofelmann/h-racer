@@ -94,7 +94,7 @@ export class Car {
     get damage() { return this.dmg.front; }
     set damage(v) { this.dmg.front = v; }
     // conserto nos boxes: asas e suspensão (o motor não tem conserto durante a corrida)
-    repair() { const d = this.dmg; d.front = 0; d.rear = 0; d.susp = [0, 0, 0, 0]; }
+    repair() { const d = this.dmg; d.front = 0; d.rear = 0; d.susp = [0, 0, 0, 0]; d.frontSide = 0; }
     // pneus novos (parada nos boxes): frios e sem desgaste
     changeTires(compound) {
         this.compound = compound;
