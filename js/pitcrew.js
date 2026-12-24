@@ -35,7 +35,7 @@ export class PitCrews {
     // ponto da pista: s (m) e posição lateral
     at(s, lat) {
         const tr = this.track, i = ((Math.round(s / 2) % tr.n) + tr.n) % tr.n;
-        return new THREE.Vector3(tr.x[i] + tr.leftX(i) * lat, tr.y[i], tr.z[i] + tr.leftZ(i) * lat);
+        return new THREE.Vector3(tr.x[i] + tr.leftX(i) * lat, tr.heightAt(i, lat), tr.z[i] + tr.leftZ(i) * lat);
     }
     // entities: carros da corrida; quem está parado na vaga recebe a equipe
     update(dt, entities) {

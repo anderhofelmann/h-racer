@@ -155,6 +155,7 @@ export class Race {
             const env = {
                 surface: (x, z) => { const n = tr.nearest(x, z, e.idx); return tr.surface(n.i, n.lat); },
                 slope: tr.slope(e.idx, fx, fz),
+                bank: tr.bank[e.idx] * (fx * tr.tx[e.idx] + fz * tr.tz[e.idx]),   // inclinação vista pelo carro (de ré, inverte)
                 drsZone: tr.inDrs(e.idx) && (this.mode !== 'corrida' || (e.drsOk && e.lap >= 2)),
                 draft,
                 grip: this.grip,

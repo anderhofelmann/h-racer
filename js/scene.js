@@ -44,9 +44,10 @@ function ribbon(track, a, b, opts = {}) {
         if (run.length < 2) continue;
         for (let j = 0; j < run.length; j++) {
             const i = run[j];
-            const lx = track.leftX(i), lz = track.leftZ(i), y = track.y[i];
+            const lx = track.leftX(i), lz = track.leftZ(i);
             const ya = typeof yA === 'function' ? yA(i) : yA, yb = typeof yB === 'function' ? yB(i) : yB;
-            pos.push(track.x[i] + lx * a, y + ya, track.z[i] + lz * a, track.x[i] + lx * b, y + yb, track.z[i] + lz * b);
+            // altura segue a inclinação da pista em cada borda da fita
+            pos.push(track.x[i] + lx * a, track.heightAt(i, a) + ya, track.z[i] + lz * a, track.x[i] + lx * b, track.heightAt(i, b) + yb, track.z[i] + lz * b);
             v = (run[0] + j) * STEP / (opts.vScale || 10);
             uv.push(0, v, opts.uWidth || 1, v);
             if (opts.color) { const c = opts.color(i, j); col.push(c[0], c[1], c[2], c[0], c[1], c[2]); }
@@ -106,7 +107,7 @@ export function buildWorld(track, renderer, settings) {
         const P = pitLaneOf(track), dark = new THREE.MeshStandardMaterial({ color: 0x2a2e36, roughness: 0.8 }), floorM = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.9 });
         const put = (mesh, s, lat, y, yawExtra = 0) => {
             const i = ((Math.round(s / 2) % track.n) + track.n) % track.n;
-            mesh.position.set(track.x[i] + track.leftX(i) * lat, track.y[i] + y, track.z[i] + track.leftZ(i) * lat);
+            mesh.position.set(track.x[i] + track.leftX(i) * lat, track.heightAt(i, lat) + y, track.z[i] + track.leftZ(i) * lat);
             mesh.rotation.y = track.heading[i] + yawExtra; scene.add(mesh); return mesh;
         };
         TEAMS.forEach((team, t) => {
@@ -145,6 +146,14 @@ export function buildWorld(track, renderer, settings) {
         // asfalto de escape logo depois da zebra
         scene.add(new THREE.Mesh(ribbon(track, s * (half + track.kerb), s * (half + track.kerb + 2.5), { filter: (i) => track.hasKerb[i], yA: 0.025, yB: 0.02 }), new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.95 })));
     }
+    // oval: asfalto até o muro de fora, e do lado de dentro uma faixa de asfalto (o "apron") com linha azul
+    if (track.oval) {
+        const apronM = new THREE.MeshStandardMaterial({ color: 0x55595f, roughness: 0.95 });
+        const gapOut = (track.def.wallGap ?? 2) + 0.2, gapIn = (track.def.wallRight ?? 8) + 0.2;
+        scene.add(new THREE.Mesh(ribbon(track, half + gapOut, half, { yA: 0.02, yB: 0.02 }), apronM));   // borda da esquerda primeiro (face para cima)
+        scene.add(new THREE.Mesh(ribbon(track, -half, -(half + gapIn), { yA: 0.02, yB: 0.02 }), apronM));
+        scene.add(new THREE.Mesh(ribbon(track, -(half + 0.3), -(half + 0.6), { yA: 0.03, yB: 0.03 }), new THREE.MeshStandardMaterial({ color: 0x2b63c9, roughness: 0.6 })));
+    }
     // chão plano e único em volta de tudo (as faixas de grama inclinadas se dobravam nas curvas)
     const street = track.street;
     const groundTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, street ? '#7A7D82' : '#4E7A3A', 0.12, 12000));
@@ -177,7 +186,7 @@ export function buildWorld(track, renderer, settings) {
         for (let k0 = 0; k0 < N; k0 += K, chunk++) {
             const start = idx.length, k1 = Math.min(N, k0 + K);
             for (let k = k0; k <= k1; k++) {
-                const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.y[i];
+                const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.heightAt(i, s * wd);
                 pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
                 const uu = s * (k - k0) * STEP / 12;   // lado direito invertido: o texto lê certo dos dois lados
                 uv.push(uu, 0, uu, 1);
@@ -294,7 +303,7 @@ export function buildWorld(track, renderer, settings) {
             const i = k % N, lx = track.leftX(i), lz = track.leftZ(i), o = track.lineOff[i];
             const braking = track.refSpeed[(i + 4) % N] < track.refSpeed[i] - 0.25;
             const c = braking ? [1, 0.25, 0.2] : [0.2, 0.9, 0.5];
-            for (const d of [0.35, -0.35]) pos.push(track.x[i] + lx * (o + d), track.y[i] + 0.04, track.z[i] + lz * (o + d));
+            for (const d of [0.35, -0.35]) pos.push(track.x[i] + lx * (o + d), track.heightAt(i, o + d) + 0.04, track.z[i] + lz * (o + d));
             col.push(...c, ...c);
             if (k > 0) { const q2 = k * 2; idx.push(q2 - 2, q2 - 1, q2, q2 - 1, q2 + 1, q2); }
         }

@@ -472,8 +472,9 @@ export function createCar(opts = {}) {
             this.dmgSide = D.frontSide || this.dmgSide || 1;   // lado que bateu primeiro (gravado no dano, igual na corrida e no replay)
             const a = wing[this.dmgSide > 0 ? 1 : '-1'], b = wing[this.dmgSide > 0 ? '-1' : 1];
             const show = (arr, on) => arr.forEach((m) => { m.visible = on; });
-            show(a.tip, d < 0.2); show(a.flap, d < 0.4); show(a.main, d < 0.55);
-            show(b.flap, d < 0.75); show(b.tip, d < 0.9); show(b.main, d < 0.9);
+            // qualquer dano já arranca a placa da ponta do lado que bateu; o resto vai caindo conforme piora
+            show(a.tip, d < 0.03); show(a.flap, d < 0.18); show(a.main, d < 0.38);
+            show(b.flap, d < 0.6); show(b.tip, d < 0.78); show(b.main, d < 0.9);
         },
         setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
         // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora
@@ -499,7 +500,9 @@ export function createCar(opts = {}) {
         // copia o estado do carro físico para o desenho
         sync(car, y, dt) {
             root.position.set(car.x, y, car.z);
+            root.rotation.order = 'YXZ';
             root.rotation.y = car.yaw;
+            root.rotation.z = car.roll || 0;   // pista inclinada: o carro inclina junto
             body.rotation.z = Math.max(-0.035, Math.min(0.035, (car.gLat || 0) * 0.007));
             body.rotation.x = Math.max(-0.03, Math.min(0.03, -(car.gLon || 0) * 0.006));
             spinAngle += (car.vx / SPEC.wheelR) * dt;
@@ -509,6 +512,6 @@ export function createCar(opts = {}) {
             }
         },
         // ghost: posição pronta (x, y, z, yaw)
-        place(p) { root.position.set(p.x, p.y, p.z); root.rotation.y = p.yaw; },
+        place(p) { root.position.set(p.x, p.y, p.z); root.rotation.y = p.yaw; root.rotation.z = p.roll || 0; },
     };
 }

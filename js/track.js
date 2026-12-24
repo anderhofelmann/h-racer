@@ -44,7 +44,33 @@ export const TRACKS = {
         startOffset: -100,
         kind: 'rua',
     },
+    'oval': {
+        name: 'Oval do Planalto',
+        width: 15,
+        wallGap: 2.2,          // muro de concreto logo depois da pista, do lado de fora
+        wallRight: 11,         // do lado de dentro (direita) há uma faixa de asfalto antes do muro
+        bank: 10,              // inclinação das curvas (graus)
+        points: null,          // gerados por ovalPoints
+        drs: [],
+        startOffset: -160,
+        kind: 'oval',
+    },
 };
+
+// oval de alta velocidade: duas retas longas, duas curtas e quatro curvas iguais, todas para a direita
+// (o lado de dentro, com os boxes, fica à direita). A linha de chegada fica no meio da reta principal.
+function ovalPoints(long, short, R) {
+    const pts = [];
+    let x = 0, z = 0, h = Math.PI / 2;   // começa andando para +x
+    const go = (d) => { const n = Math.max(1, Math.round(d / 120)); for (let k = 0; k < n; k++) { x += Math.sin(h) * d / n; z += Math.cos(h) * d / n; pts.push([x, z, 0]); } };
+    const turn = () => { for (let k = 0; k < 6; k++) { const a0 = h, a1 = h - Math.PI / 12; const cx = x - Math.cos(a0) * R, cz = z + Math.sin(a0) * R;
+        h = a1; x = cx + Math.cos(h) * R; z = cz - Math.sin(h) * R; pts.push([x, z, 0]); } };   // 4 × 22,5° … em 6 passos de 15° = 90°
+    pts.push([0, 0, 0]);
+    go(long / 2); turn(); go(short); turn(); go(long); turn(); go(short); turn(); go(long / 2 - 120);
+    return pts;
+}
+
+TRACKS.oval.points = ovalPoints(1000, 200, 260);
 
 function catmull(p0, p1, p2, p3, t) {
     const t2 = t * t, t3 = t2 * t;
@@ -58,6 +84,7 @@ export class Track {
         this.width = def.width;
         this.kerb = 1.4;              // largura da zebra
         this.street = def.kind === 'rua';
+        this.oval = def.kind === 'oval';
         this.wall = def.width / 2 + (def.wallGap ?? 14); // barreira (ou muro) a partir do centro
         this.build();
         this.computeWalls();
@@ -77,6 +104,7 @@ export class Track {
             }
             raw[0][i] = Math.max(minD, Math.min(this.wall, 0.8 * rL));
             raw[1][i] = Math.max(minD, Math.min(this.wall, 0.8 * rR));
+            if (this.def.wallRight) raw[1][i] = Math.max(raw[1][i], half + this.def.wallRight);
             // autódromo: na área das garagens (do lado direito, junto à reta) o muro fica mais longe
             if (!this.street) {
                 // rampa de 70 m em cada ponta (sem degrau, que a colisão lateral não segura bem)
@@ -150,11 +178,34 @@ export class Track {
         for (let i = 0; i < N; i++) {
             let c = 0;
             for (let k = -6; k <= 6; k++) c = Math.max(c, Math.abs(this.curv[(i + k + N) % N]));
-            this.hasKerb[i] = c > 1 / 260 ? 1 : 0;
+            this.hasKerb[i] = c > 1 / 260 && !this.def.bank ? 1 : 0;   // oval: sem zebras
         }
         // setores (terços) e zonas de asa móvel
         this.sectors = [0, Math.round(N / 3), Math.round(2 * N / 3)];
         this.drsIdx = (this.def.drs || []).map(([a, b]) => [Math.round(((a / STEP) % N + N) % N), Math.round(((b / STEP) % N + N) % N)]);
+        this.computeBank();
+    }
+
+    // inclinação lateral da pista (rad; > 0 = lado esquerdo mais alto). O lado de fora da curva fica mais alto:
+    //   curvas fortes de qualquer pista ganham até 4°; no oval, as curvas têm a inclinação do projeto (def.bank)
+    computeBank() {
+        const N = this.n, raw = new Float64Array(N), D = Math.PI / 180;
+        for (let i = 0; i < N; i++) {
+            const c = this.curv[i], a = Math.abs(c);
+            const mag = this.def.bank ? this.def.bank * D * Math.min(1, Math.max(0, (a - 1 / 2000) / (1 / 700 - 1 / 2000)))
+                : this.street ? 0 : 4 * D * Math.min(1, Math.max(0, (a - 1 / 220) / (1 / 70 - 1 / 220)));
+            raw[i] = c > 0 ? -mag : mag;   // curva à esquerda: lado de fora (direita) mais alto
+        }
+        // transição suave (entra e sai da inclinação em ~60 m)
+        this.bank = new Float64Array(N);
+        const W = this.def.bank ? 40 : 15;
+        for (let i = 0; i < N; i++) { let s = 0; for (let k = -W; k <= W; k++) s += raw[(i + k + N) % N]; this.bank[i] = s / (2 * W + 1); }
+    }
+    // altura do piso num ponto da pista: o lado de dentro fica no chão e o de fora sobe (até o muro)
+    bankH(i, lat) {
+        const b = this.bank[i]; if (!b) return 0;
+        const sg = b > 0 ? 1 : -1;
+        return Math.max(0, lat * sg + this.width / 2 + 0.5) * Math.tan(Math.abs(b));
     }
 
     // normal à esquerda do sentido da pista (mão direita, y para cima)
@@ -183,7 +234,7 @@ export class Track {
         return { i: bi, s, lat };
     }
 
-    heightAt(i, lat) { return this.y[i]; }
+    heightAt(i, lat) { return this.y[i] + this.bankH(i, lat); }
 
     // superfície onde a roda está
     surface(i, lat) {
@@ -191,7 +242,7 @@ export class Track {
         if (a <= half) return SURF.asphalt;
         if (a <= half + this.kerb) return this.hasKerb[i] ? SURF.kerb : SURF.asphalt;
         if (a <= half + this.kerb + 2.5 && this.hasKerb[i]) return SURF.runoff;     // faixa de asfalto de escape nas curvas
-        if (this.street) return SURF.runoff;
+        if (this.street || this.oval) return SURF.runoff;   // oval: asfalto até o muro
         return SURF.grass;
     }
 
@@ -240,7 +291,8 @@ export class Track {
         for (let i = 0; i < N; i++) {
             // a_lat(v) = g*(gripG + aeroK*v²) = v²/R  →  v² = g*gripG / (1/R - g*aeroK)
             const inv = 1 / this.lineR[i] - g * aeroK;
-            v[i] = inv <= 0 ? 95 : Math.min(95, Math.sqrt(g * gripG / inv));
+            const gr = gripG + 4.1 * Math.sin(Math.abs(this.bank[i]));   // curva inclinada segura mais (medido na física)
+            v[i] = inv <= 0 ? 95 : Math.min(95, Math.sqrt(g * gr / inv));
         }
         for (let pass = 0; pass < 2; pass++) {
             for (let k = 0; k < N; k++) { // frenagem: de trás para frente

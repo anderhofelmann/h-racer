@@ -4,7 +4,7 @@ import { Race } from '../js/race.js';
 let fails = 0;
 const check = (ok, msg) => { console.log((ok ? '[ok]    ' : '[FALHA] ') + msg); if (!ok) fails++; };
 const fmt = (t) => t == null ? '–' : Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0');
-for (const [id, opp, laps] of [['serra-alta', 19, 2], ['porto', 11, 2], ['vale-verde', 11, 2]]) {
+for (const [id, opp, laps] of [['serra-alta', 19, 2], ['porto', 11, 2], ['vale-verde', 11, 2], ['oval', 11, 2]]) {
     const track = new Track(id);
     const race = new Race(track, { mode: 'corrida', laps, opponents: opp, difficulty: 'medio', grid: 'meio', autopilot: true, assists: { abs: true, tc: true, autoGear: true, steerHelp: false } });
     const t0 = Date.now();

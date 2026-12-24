@@ -202,7 +202,11 @@ export class Car {
 
         // ── cargas por roda (estática + aero + transferência) ──
         const L = s.a + s.b;
-        const wF = m * G * s.b / L, wR = m * G * s.a / L;
+        // pista inclinada (env.bank: rad no referencial do carro, > 0 = esquerda mais alta): na curva, a força
+        // para fora aperta o carro contra o piso (mais carga nos pneus) e a gravidade puxa para o lado de dentro
+        const bank = env.bank || 0;
+        const bankLoad = Math.cos(bank) + clamp(-this.ay * Math.sin(bank) / G, -0.15, 0.9);
+        const wF = m * G * s.b / L * bankLoad, wR = m * G * s.a / L * bankLoad;
         const dLon = m * this.ax * s.h / L;                 // acelerando: passa peso para trás
         const fzAxle = [wF + down * aeroF - dLon, wR + down * (1 - aeroF) + dLon];
         const latF = m * this.ay * s.h / s.trackF * 0.48, latR = m * this.ay * s.h / s.trackR * 0.52;
@@ -301,6 +305,7 @@ export class Car {
         const vdir = v > 0.01 ? [this.vx / v, this.vy / v] : [0, 0];
         Fx -= drag * vdir[0]; Fy -= drag * vdir[1];
         Fx -= m * G * clamp(env.slope || 0, -0.3, 0.3);
+        Fy -= m * G * Math.sin(bank);   // gravidade descendo a inclinação (esquerda alta → empurra para a direita)
         let axB = Fx / m + this.r * this.vy;
         let ayB = Fy / m - this.r * this.vx;
         this.vx += axB * dt; this.vy += ayB * dt;

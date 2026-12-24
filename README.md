@@ -111,6 +111,14 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Oval do Planalto
+
+Oval de 4 km com duas retas longas, duas curtas e quatro curvas para a direita com 10° de inclinação. Dá para fazer a volta toda de pé no fundo (média perto de 330 km/h): a disputa é no vácuo, desviando dos adversários e do muro de fora, que fica logo depois da pista. Do lado de dentro há uma faixa de asfalto com linha azul e os boxes.
+
+### Curvas inclinadas
+
+Nos autódromos, as curvas mais fortes têm até 4° de inclinação, com o lado de fora mais alto. A inclinação aperta o carro contra o piso e ajuda a segurar o traçado. O circuito de rua é plano. O carro inclina junto com a pista e os adversários usam a inclinação para calcular a velocidade de curva.
+
 ### Danos por peça
 
 - **Asa dianteira** (batida de frente): cai aos poucos, um lado e depois o outro; o carro sai de frente.

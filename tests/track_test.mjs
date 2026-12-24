@@ -18,15 +18,17 @@ for (let i = 0; i < t.n; i += 2) for (let j = 0; j < t.n; j += 2) {
 }
 check(minSep > 2 * t.wall + 4, `menor distância entre trechos diferentes: ${minSep.toFixed(0)} m (precisa > ${(2 * t.wall + 4).toFixed(0)}) em ${wi * STEP} e ${wj * STEP} m`);
 // curvas (trechos com zebra)
-let turns = 0; for (let i = 0; i < t.n; i++) if (t.hasKerb[i] && !t.hasKerb[(i - 1 + t.n) % t.n]) turns++;
-check(turns >= 8, `${turns} trechos de curva`);
+// (no oval: curvas inclinadas, sem zebra)
+const inTurn = (i) => t.oval ? Math.abs(t.bank[i]) > 0.1 : t.hasKerb[i];
+let turns = 0; for (let i = 0; i < t.n; i++) if (inTurn(i) && !inTurn((i - 1 + t.n) % t.n)) turns++;
+check(t.oval ? turns >= 2 : turns >= 8, `${turns} trechos de curva`);
 // largada reta
 let maxC = 0; for (let k = -40; k < 80; k++) maxC = Math.max(maxC, Math.abs(t.curv[(k + t.n) % t.n]));
 check(maxC < 1 / 800, `largada numa reta (curvatura máx ${(maxC * 1000).toFixed(2)}/km)`);
 // tempo de volta estimado pela velocidade de referência
 let time = 0; for (let i = 0; i < t.n; i++) time += STEP / t.refSpeed[i];
 const vmin = Math.min(...t.refSpeed) * 3.6;
-check(time > 55 && time < 110, `volta de referência ≈ ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}, mínima ${vmin.toFixed(0)} km/h`);
+check(t.oval ? time > 35 && time < 60 : time > 55 && time < 110, `volta de referência ≈ ${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}, mínima ${vmin.toFixed(0)} km/h`);
 const n = t.nearest(t.x[500] + t.leftX(500) * 3, t.z[500] + t.leftZ(500) * 3);
 check(n.i === 500 && Math.abs(n.lat - 3) < 0.05, `posição na pista: amostra ${n.i}, ${n.lat.toFixed(2)} m à esquerda`);
 const h = t.y; check(Math.max(...h) - Math.min(...h) >= 0, `desnível ${(Math.max(...h) - Math.min(...h)).toFixed(0)} m`);

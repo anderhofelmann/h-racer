@@ -693,7 +693,7 @@ function renderCamp() {
     const tc = (team) => teamColor(team);
     if (!season) {
         const opt = (key, vals) => vals.map(([v, l]) => `<button data-camp="${key}" data-v="${v}" class="${String(settings[key]) === String(v) ? 'ativo' : ''}">${l}</button>`).join('');
-        el.innerHTML = `<p class="cinza">Uma temporada nas três pistas: ${TRACK_IDS.map((id) => TRACKS[id].name).join(', ')}. Pontos para os dez primeiros (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) e mais 1 para a volta mais rápida. O grid de cada etapa segue a classificação.</p>
+        el.innerHTML = `<p class="cinza">Uma temporada nas ${TRACK_IDS.length} pistas: ${TRACK_IDS.map((id) => TRACKS[id].name).join(', ')}. Pontos para os dez primeiros (25, 18, 15, 12, 10, 8, 6, 4, 2, 1) e mais 1 para a volta mais rápida. O grid de cada etapa segue a classificação.</p>
           <div class="grupo"><span class="rotulo">ADVERSÁRIOS</span><div class="tres">${opt('campOpponents', [[5, '5'], [11, '11'], [19, '19']])}</div></div>
           <div class="grupo"><span class="rotulo">VOLTAS POR CORRIDA</span><div class="tres">${opt('campLaps', [[3, '3'], [5, '5'], [10, '10']])}</div></div>
           <div class="grupo"><span class="rotulo">DIFICULDADE</span><div class="tres">${opt('campDifficulty', [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']])}</div></div>
@@ -706,7 +706,7 @@ function renderCamp() {
             : `<div class="etapa">Etapa ${season.round + 1} de ${R} · ${TRACKS[season.tracks[season.round]].name}</div><div class="cinza">${season.laps} ${season.laps === 1 ? 'volta' : 'voltas'} · ${DIFFICULTY[season.difficulty].label} · ${season.field.length} carros</div>`;
         const rows = ds.map((r, k) => `<div class="${r.short === 'VOC' ? 'voce' : ''}"><span>${k + 1}</span><span><i style="background:${tc({ paint: driverTeam(r).paint, accent: driverTeam(r).accent })}"></i>${r.driver.name}</span>${Array.from({ length: R }, (_, i) => { const p = r.results[i]; return `<span class="${p <= 3 ? 'r' + p : ''}">${p ? p + 'º' : '·'}</span>`; }).join('')}<b>${r.points}</b></div>`).join('');
         const trows = ts.map((t, k) => `<div><span>${k + 1}</span><span><i style="background:${tc(t.team)}"></i>${t.team.name}</span><b>${t.points}</b></div>`).join('');
-        const short = (id) => TRACKS[id].name.replace(/^(Circuito|Autódromo)( de Rua)?( do| de)? /, '').slice(0, 5);
+        const short = (id) => TRACKS[id].name.replace(/^(Circuito|Autódromo|Oval)( de Rua)?( do| de)? /, '').slice(0, 5);
         el.innerHTML = `${head}
           <div class="colunas">
             <div class="tabela-camp" style="--rounds:${R}"><div><span>#</span><span>PILOTOS</span>${season.tracks.map((id) => `<span>${short(id)}</span>`).join('')}<b>PTS</b></div>${rows}</div>
@@ -941,12 +941,13 @@ function replayFrame(dt) {
     if (rp.t >= rec.duration) { rp.playing = false; rpUi(); }
     race.entities.forEach((e, i) => {
         const s = rec.at(i, rp.t);
-        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0 }, track.y[s.idx], rp.playing ? dt * rp.speed : 0);
+        const rn = track.nearest(s.x, s.z, s.idx), rt = onTrack(rn.i, rn.lat, s.yaw);
+        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, roll: rt.roll, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0 }, rt.y, rp.playing ? dt * rp.speed : 0);
         if (e.model.setLow) e.model.setLow(false);
         // danos e pneus como estavam naquele instante da corrida
         if (e.model.setDamage) { e.model.setDamage(s.dmg); e.model.setCompound(s.compound); }
     });
-    const f = rec.at(rp.focus, rp.t), fy = track.y[f.idx];
+    const f = rec.at(rp.focus, rp.t), fy = track.heightAt(f.idx, track.nearest(f.x, f.z, f.idx).lat);
     const focusModel = race.entities[rp.focus].model;
     playerModel.helmet.visible = !(rp.cam === 'bordo' && focusModel === playerModel);
     for (const e of race.entities) e.model.setHaloView && e.model.setHaloView(rp.cam === 'bordo' && e.model === focusModel ? settings.halo : null);
@@ -988,6 +989,12 @@ function pitVisual(e, model) {
     if (!model.wheels) return;
     model.root.position.y += stopped ? 0.05 : 0;
     if (!model.lowOn) model.wheels.forEach((w) => { w.pivot.visible = !off; });
+}
+
+// altura e inclinação do carro sobre a pista (curvas inclinadas)
+function onTrack(idx, lat, yaw) {
+    const b = track.bank[idx] || 0;
+    return { y: track.heightAt(idx, lat), roll: b * Math.cos(yaw - track.heading[idx]) };
 }
 
 // ── loop ──
@@ -1071,10 +1078,11 @@ function frame(now) {
     const pp = lerpEntity(p, a);
     const car = p.car;
     const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'zebra' ? 0.5 : 0), 0);
-    const y = track.y[p.idx] + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
+    const pt = onTrack(p.idx, p.lat, pp.yaw);
+    const y = pt.y + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
     playerModel.setDamage(car.dmg); playerModel.setCompound(car.compound);
     for (const { entity: e, model } of aiModels) { model.setDamage(e.car.dmg); model.setCompound(e.car.compound); }
-    playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
+    playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, roll: pt.roll, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
     pitVisual(p, playerModel);
     // adversários (versão simples quando longe)
     // motor danificado: fumaça saindo pela traseira
@@ -1089,7 +1097,8 @@ function frame(now) {
     if (st.crews && st.race) st.crews.update(dt, st.race.entities);
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
-        model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon }, track.y[e.idx], st.screen === 'play' ? dt : 0);
+        const qt = onTrack(e.idx, e.lat, q.yaw);
+        model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, roll: qt.roll, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon }, qt.y, st.screen === 'play' ? dt : 0);
         model.setLow((q.x - pp.x) ** 2 + (q.z - pp.z) ** 2 > 110 * 110);
         pitVisual(e, model);
     }
