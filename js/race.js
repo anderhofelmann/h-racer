@@ -161,17 +161,27 @@ export class Race {
         const prevS = e.s;
         const n = tr.nearest(car.x, car.z, e.idx);
         e.idx = n.i; e.s = n.s; e.lat = n.lat;
-        // muro / barreira
-        const lim = tr.wall - 1.1;
-        if (Math.abs(n.lat) > lim) {
-            const side = Math.sign(n.lat), nx = tr.leftX(n.i) * side, nz = tr.leftZ(n.i) * side, push = Math.abs(n.lat) - lim;
-            car.x -= nx * push; car.z -= nz * push;
-            const [wx, wz] = car.worldVel(), vn = wx * nx + wz * nz;
-            if (vn > 0) {
-                car.setWorldVel((wx - vn * nx) * 0.8 - nx * vn * 0.25, (wz - vn * nz) * 0.8 - nz * vn * 0.25);
-                car.r *= 0.4;
-                if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
-                this.hurt(e, vn, 10);
+        // muro / barreira: confere os quatro cantos do carro (bico, rodas de trás), não só o centro
+        if (!e.pit) {
+            const lx0 = tr.leftX(n.i), lz0 = tr.leftZ(n.i), [fx, fz] = car.forward(), [cx, cz] = car.left();
+            let side = 0, depth = 0;
+            for (const [lon, lat] of [[3.0, 0.95], [3.0, -0.95], [-2.5, 0.85], [-2.5, -0.85], [0, 1.0], [0, -1.0]]) {
+                const ox = fx * lon + cx * lat, oz = fz * lon + cz * lat;
+                const pl = n.lat + ox * lx0 + oz * lz0;             // posição lateral deste canto na pista
+                const pen = Math.abs(pl) - (tr.wall - 0.15);
+                if (pen > depth) { depth = pen; side = Math.sign(pl); }
+            }
+            if (depth > 0) {
+                const nx = lx0 * side, nz = lz0 * side;
+                car.x -= nx * depth; car.z -= nz * depth;
+                const [wx, wz] = car.worldVel(), vn = wx * nx + wz * nz;
+                if (vn > 0) {
+                    car.setWorldVel((wx - vn * nx) * 0.8 - nx * vn * 0.25, (wz - vn * nz) * 0.8 - nz * vn * 0.25);
+                    car.r *= 0.4;
+                    if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
+                    this.hurt(e, vn, 10);
+                }
+                e.lat -= side * depth;
             }
         }
         // linha de chegada (instante exato do cruzamento)
