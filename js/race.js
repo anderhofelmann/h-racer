@@ -84,6 +84,7 @@ export class Race {
     }
     // volta para a pista (tecla R ou carro preso)
     recover(e) {
+        e.safeT = this.time;   // recém-recolocado na pista: sem acidente grave por uns segundos
         const tr = this.track, i = e.idx;
         e.car.reset(tr.x[i] + tr.leftX(i) * tr.lineOff[i], tr.z[i] + tr.leftZ(i) * tr.lineOff[i], tr.heading[i]);
         e.lat = tr.lineOff[i];
@@ -94,7 +95,7 @@ export class Race {
     standings() {
         const L = this.track.length;
         // primeiro quem percorreu mais (voltas completas); empate de voltas na chegada: quem cruzou antes (com punição)
-        const dist = (e) => (e.finished ? e.finishLaps * L : e.progress);
+        const dist = (e) => (e.finished ? e.finishLaps * L : e.out ? e.outProgress - 1e9 : e.progress);   // abandono fica atrás de todos
         return this.entities.slice().sort((a, b) => {
             if (a.finished && b.finished) return (b.finishLaps - a.finishLaps) || ((a.finishTime + a.penalty) - (b.finishTime + b.penalty));
             const d = dist(b) - dist(a);
@@ -132,6 +133,17 @@ export class Race {
                 if (d >= 0 && d < 40) { e.pit = { phase: 'entrada', s: e.s, v: e.car.speed, lat0: e.lat, t: 0 }; e.boxReq = false; e.invalid = true; this.events.push({ type: 'box-entrada', entity: e }); }
             }
             if (e.pit) { e.prev = { x: e.car.x, z: e.car.z, yaw: e.car.yaw }; this.pitStep(e); continue; }
+            if (e.out) {
+                // carro destruído: escorrega até parar (sem piloto) e fica parado esperando o resgate
+                e.prev = { x: e.car.x, z: e.car.z, yaw: e.car.yaw };
+                const c = e.car, k = Math.max(0, 1 - DT * 1.6);
+                c.vx *= k; c.vy *= k; c.r *= Math.max(0, 1 - DT * 0.9);
+                if (Math.hypot(c.vx, c.vy) < 0.4) { c.vx = 0; c.vy = 0; c.r = 0; }
+                const [fx, fz] = c.forward(), [lx, lz] = c.left();
+                c.x += (fx * c.vx + lx * c.vy) * DT; c.z += (fz * c.vx + lz * c.vy) * DT; c.yaw += c.r * DT;
+                c.rpm = 0; e.cmd = {};
+                continue;
+            }
             if (e.ai) e.ai.grip = this.effGrip(e);
             if (!e.isPlayer || this.opts.autopilot) this.aiStrategy(e);
             let cmd;
@@ -144,6 +156,11 @@ export class Race {
                 else cmd = e.ai.control(ents, DT, this.time);
             }
             if (e.finished && !e.isPlayer) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.5) }; // volta de desaceleração
+            // bandeira amarela: os adversários tiram o pé perto do acidente
+            if (this.yellow && this.time < this.yellow.until && (!e.isPlayer || this.opts.autopilot)) {
+                let ds = this.yellow.s - e.s; if (ds < -L / 2) ds += L; else if (ds > L / 2) ds -= L;
+                if (ds > -40 && ds < 260) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.45), drs: false };
+            }
             // vácuo e asa móvel: carro logo à frente
             let draft = 0, gapT = 99;
             for (const o of ents) {
@@ -170,7 +187,7 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7, wa); this.hurt(ents[b], v, 7, wb); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit && !(ents[a].out && this.time - ents[a].outT > 1.2) && !(ents[b].out && this.time - ents[b].outT > 1.2)) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7, { ...wa, other: ents[b] }); this.hurt(ents[b], v, 7, { ...wb, other: ents[a] }); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
         // esforço do motor do jogador: avisos pelo rádio quando passa dos limites
@@ -182,6 +199,7 @@ export class Race {
           this.lastStress = sv; }
         // avisos de motor estragando e de pneu que furou sozinho (gasto)
         for (const e of ents) {
+            if (e.out) continue;   // carro destruído: sem avisos de peça
             const d = e.car.dmg, lastE = e.lastEngine || 0;
             const stp = e.isPlayer ? 10 : 4;   // o jogador é avisado a cada 10% de dano no motor
             if (Math.floor(d.engine * stp) > Math.floor(lastE * stp)) this.events.push({ type: 'dano', entity: e, part: 'motor', damage: d.engine });
@@ -250,7 +268,7 @@ export class Race {
         if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished && !e.pit) {
             const stuck = car.speed < 2.5 || Math.abs(n.lat) > tr.width / 2 + 6 || Math.abs(Math.atan2(car.vy, Math.abs(car.vx))) > 1.2;
             e.stuckT = stuck ? e.stuckT + DT : Math.max(0, e.stuckT - DT * 2);
-            if (e.stuckT > 2.5) this.recover(e);
+            if (e.stuckT > 2.5 && !e.out) this.recover(e);
         }
     }
 
@@ -259,6 +277,12 @@ export class Race {
     //   de frente → asa dianteira · por trás → asa traseira · de lado → suspensão daquela roda (e às vezes fura o pneu)
     hurt(e, v, limit, w = { lon: 1, nf: 1, nl: 0 }) {
         if (v <= limit || this.opts.damage === false) return;
+        // pancada muito forte na corrida: acidente grave, o carro está fora
+        const fresh = (x) => x.safeT != null && this.time - x.safeT < 4;
+        const other = w.other;
+        // entre dois adversários (rodadas da direção automática), só dano comum; com o jogador envolvido, ou no muro, vale o acidente grave
+        const aiOnly = other && !e.isPlayer && !other.isPlayer;
+        if (this.mode === 'corrida' && !e.out && !e.finished && this.phase === 'running' && v > 30 && !fresh(e) && !(other && fresh(other)) && !aiOnly) { this.wreck(e, v, w); return; }
         const d = e.car.dmg, amt = (v - limit) * 0.06;
         const lateral = Math.abs(w.nl) > Math.abs(w.nf) * 1.2;
         const push = (part, before, after, extra = {}) => { if (Math.floor(after * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, part, damage: after, ...extra }); };
@@ -270,6 +294,20 @@ export class Race {
         const b = d.susp[wi]; d.susp[wi] = Math.min(1, b + amt * 0.8); push('suspensao', b, d.susp[wi], { wheel: wi });
         if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }
     }
+    // acidente grave: dano irrecuperável, piloto atendido pelo resgate, bandeira amarela no trecho
+    wreck(e, v, w) {
+        const d = e.car.dmg;
+        e.out = 'acidente'; e.outT = this.time; e.outProgress = e.progress; e.boxReq = false;
+        d.front = 1; d.rear = Math.max(d.rear, 0.7); d.engine = Math.max(d.engine, 0.5);
+        const side = w.nl > 0 ? 0 : 1; d.susp[side] = 1; d.susp[side + 2] = 1; d.flat[side] = true; d.flat[side + 2] = true;
+        // o quanto o carro capota e gira (para o desenho): mais forte, mais espetacular
+        const sev = Math.min(1, (v - 24) / 30);
+        e.crash = { v, sev, flip: sev > 0.45 && Math.random() < (sev > 0.7 ? 0.85 : 0.6), rollDir: w.nl > 0 ? -1 : 1, spin: (Math.random() < 0.5 ? -1 : 1) * (2 + 4 * sev), lostWheels: [side, side + 2] };
+        e.car.r += e.crash.spin;
+        this.yellow = { idx: e.idx, s: e.s, until: this.time + 30, entity: e };
+        this.events.push({ type: 'acidente', entity: e, v });
+    }
+
     // aderência que o carro tem agora (pista, composto e desgaste) — o adversário dosa o ritmo por ela
     effGrip(e) {
         const c = e.car, w = c.tires.reduce((s, t) => s + t.wear, 0) / 4, d = c.dmg;
@@ -334,7 +372,7 @@ export class Race {
             lat = p.latFrom + (tr.lineOff[i] - p.latFrom) * smooth(u);
             if (u >= 1) {
                 // devolve o carro para a física
-                e.pit = null;
+                e.pit = null; e.safeT = this.time;   // saindo dos boxes devagar
                 car.vx = p.v; car.vy = 0; car.r = 0; car.gear = 3;
                 this.events.push({ type: 'box-saida', entity: e });
                 return;

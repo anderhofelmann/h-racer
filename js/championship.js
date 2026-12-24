@@ -23,8 +23,9 @@ export function racePoints(order, fastest) {
     return pts;
 }
 
-export function addResult(season, trackId, order, fastest) {
-    const pts = racePoints(order, fastest);
+export function addResult(season, trackId, order, fastest, out = []) {
+    const pts = racePoints(order, out.includes(fastest) ? null : fastest);
+    for (const s of out) delete pts[s];   // abandono não pontua
     season.results.push({ track: trackId, order, fastest, pts });
     season.round++;
     if (season.round >= season.tracks.length) season.done = true;

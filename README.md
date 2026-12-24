@@ -111,6 +111,12 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Acidentes graves
+
+Na corrida, com danos ligados, uma pancada muito forte (de frente para o muro acima de ~110 km/h, ou uma batida violenta envolvendo o seu carro) vira **acidente grave**: o carro capota ou rodopia, perde rodas, espalha destroços e faíscas e fica parado soltando fumaça. Entra a **bandeira amarela** (os adversários tiram o pé no trecho) e o **resgate**: a viatura com giroflex vem pela beira da pista, os socorristas atendem o piloto e o carro é retirado.
+
+Se o acidente for com você, a equipe chama pelo rádio, e aparece o aviso de que **a sua corrida acabou**: dano irrecuperável no carro e lesões no corpo, com atendimento no centro médico do circuito. O resto da corrida é simulado e o resultado mostra o seu **abandono**, que não pontua no campeonato e conta como abandono nas estatísticas da conta. Batidas entre dois adversários só causam dano comum.
+
 ### Conta do jogador
 
 O jogo abre numa tela de **entrar ou cadastrar** (nome, e-mail e senha), como os outros jogos. Depois de entrar, ficam guardados na conta, e não só no navegador:

@@ -7,7 +7,7 @@
 <meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=6">
+<link rel="stylesheet" href="css/estilo.css?v=8">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0D1016">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,6 +36,16 @@
       <button id="ctIr" class="principal" type="submit">Entrar</button>
     </form>
     <div id="ctGoogle" class="escondido"><div class="conta-ou"><span>ou</span></div><div id="ctGoogleBtn"></div></div>
+  </div>
+</section>
+
+<!-- acidente grave com o jogador -->
+<section id="acidente" class="cheia escondido" aria-live="assertive">
+  <div class="acidente-cartao">
+    <span class="rotulo" style="color:#FFB3AD">BANDEIRA VERMELHA PARA VOCÊ</span>
+    <h2>Sua corrida acabou</h2>
+    <p>O carro sofreu <b>dano irrecuperável</b> no acidente. A equipe de resgate chegou em seguida: você foi retirado do carro com <b>lesões no corpo</b> e levado ao centro médico do circuito para exames.</p>
+    <p class="cinza">A corrida continua sem você. Em instantes aparece o resultado final, com o seu abandono.</p>
   </div>
 </section>
 
@@ -279,6 +289,6 @@
   </div>
 </section>
 
-<script type="module" src="js/conta.js?v=2"></script>
+<script type="module" src="js/conta.js?v=6"></script>
 </body>
 </html>

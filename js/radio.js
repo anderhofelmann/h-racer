@@ -196,6 +196,15 @@ export class Engineer {
                 }[ev.part || 'asa'];
                 this.say(txt, { key: 'dano-' + (ev.part || 'asa'), cooldown: 8, prio: 3 });
             } break;
+            case 'acidente':
+                if (me) {
+                    this.say(`${this.name}! ${this.name}, fala comigo! Você está bem?`, { prio: 3 });
+                    setTimeout(() => this.say('O resgate já está a caminho, fique no carro. O carro está destruído, a nossa corrida acabou. O importante agora é você.', { prio: 3 }), 4500);
+                } else {
+                    const ahead = (() => { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; return ds; })();
+                    this.say(`Bandeira amarela! Acidente forte com ${ev.entity.driver.name}${ahead < 900 ? ', logo à frente' : ''}. Tire o pé no trecho e cuidado com os destroços e o resgate na pista.`, { key: 'acidente', cooldown: 6, prio: 3 });
+                }
+                break;
             case 'motor-esforco': if (me) {
                 const manual = !race.player.car.assists.autoGear, oval = this.c.track && this.c.track.oval;
                 const dica = manual ? 'Troque de marcha uns quinhentos giros antes do limite' : oval ? 'Use o vácuo dos carros da frente e alivie um pouco no fim das retas' : 'Tire um pouco o pé no fim das retas, antes da frenagem';

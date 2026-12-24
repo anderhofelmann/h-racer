@@ -14,6 +14,7 @@ import { ReplayRecorder, tvCameras } from './replay.js';
 import { Effects } from './effects.js';
 import { QualiSim } from './qualify.js';
 import { PitCrews } from './pitcrew.js';
+import { Rescue } from './rescue.js';
 import { Radio, Engineer } from './radio.js';
 import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
@@ -114,6 +115,7 @@ function loadTrack(id) {
     scene.add(playerModel.root, ghostModel.root);
     st.fx = new Effects(scene, track, settings.quality);
     st.crews = new PitCrews(scene, track);
+    st.rescue = new Rescue(scene, track);
     previewAtmosphere();
     hudMap = mapPath($('hMapa'));
     const m = mapPath($('pistaMapa'), 14); m.car.style.display = 'none'; m.ghost.style.display = 'none';
@@ -165,6 +167,8 @@ function startSession(mode, champ = false, keepWeather = false) {
     st.teleCur = []; st.teleK = -1; st.teleLast = null;
     try { st.teleBest = JSON.parse(localStorage.getItem(TELE_KEY(track.id)) || 'null'); } catch { st.teleBest = null; }
     st.fx.clear();
+    if (st.rescue) st.rescue.clear();
+    $('acidente').classList.add('escondido');
     st.tvCams = tvCameras(track);
     const p = st.race.player;
     st.camYaw = p.car.yaw; st.camPos.set(p.car.x, 2, p.car.z);
@@ -238,6 +242,7 @@ function handleEvents() {
         else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
+        else if (ev.type === 'acidente') crashEvent(ev);
         else if (ev.type === 'chegada' && ev.entity.isPlayer) { toast('Você terminou em ' + ev.entity.pos + 'º'); st.resultsT = 3; }
     }
     if (st.eng) for (const ev of race.events) st.eng.event(ev);
@@ -462,13 +467,13 @@ function showResults() {
     let pts = null;
     if (st.champ && !st.champSaved) {
         // guarda o resultado na temporada (uma vez só)
-        pts = addResult(st.champ, track.id, rows.map((e) => e.driver.short), fastestE && fastestE.driver.short);
+        pts = addResult(st.champ, track.id, rows.map((e) => e.driver.short), fastestE && fastestE.driver.short, rows.filter((e) => e.out).map((e) => e.driver.short));
         saveSeason(st.champ); st.champSaved = true; st.champPts = pts; st.qualiOrder = null;
     } else if (st.champ) pts = st.champPts;
     // estatísticas da conta (uma vez por corrida)
     if (!st.statSent && window.HR && (st.mode === 'corrida')) {
         st.statSent = true;
-        const me = race.player, finished = me.finished || me.pos > 0;
+        const me = race.player, finished = !me.out && (me.finished || me.pos > 0);
         let champion = false;
         if (st.champ && st.champ.done) champion = driverStandings(st.champ)[0].short === 'VOC';
         window.HR.result({ track: track.id, pos: finished ? me.pos : 0, field: rows.length, laps: race.opts.laps, points: pts ? (pts.VOC || 0) : 0,
@@ -485,6 +490,7 @@ function showResults() {
         let time;
         const pen = e.penalty ? ` <small style="color:#FF8A5C">(+${e.penalty} s)</small>` : '';
         if (k === 0) time = fmt(e.finishTime + e.penalty) + pen;
+        else if (e.out) time = '<span style="color:#FF8A80">ABANDONO · acidente</span>';
         else if (e.finished && e.finishLaps < leader.finishLaps) { const n = leader.finishLaps - e.finishLaps; time = '+' + n + (n > 1 ? ' voltas' : ' volta') + pen; }
         else if (e.finished) time = fmt(e.finishTime + e.penalty - leader.finishTime - leader.penalty, true) + pen;
         else { const laps = Math.floor((leader.progress - e.progress) / track.length); time = laps >= 1 ? '+' + laps + (laps > 1 ? ' voltas' : ' volta') : '+' + ((leader.progress - e.progress) / Math.max(20, e.car.speed)).toFixed(1).replace('.', ',') + ' (na pista)'; }
@@ -1021,6 +1027,51 @@ function replayFrame(dt) {
     renderer.render(scene, camera);
 }
 
+// ── acidente grave: destroços, fumaça, resgate e aviso ao piloto ──
+function crashEvent(ev) {
+    const e = ev.entity, c = e.car, y = track.y[e.idx], col = new THREE.Color(e.team.paint);
+    const near = (c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 < 260 * 260;
+    if (near) {
+        // chuva de pedaços de carbono, da pintura e faíscas
+        for (let k = 0; k < 90; k++) {
+            const paintBit = k % 3 === 0, spark = k % 5 === 0, a = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 12;
+            st.fx.emit(c.x, y + 0.5, c.z, Math.cos(a) * sp, 2 + Math.random() * 7, Math.sin(a) * sp,
+                spark ? 1 : paintBit ? col.r : 0.09, spark ? 0.75 : paintBit ? col.g : 0.1, spark ? 0.3 : paintBit ? col.b : 0.11, 1, spark ? 0.06 : 0.1 + Math.random() * 0.18, spark ? 0.6 : 2.2, 0);
+        }
+        for (let k = 0; k < 12; k++) st.fx.emit(c.x + (Math.random() - 0.5) * 2, y + 0.6, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.35, 0.35, 0.36, 0.4, 1.0, 2.4, 1.6);
+        input.rumble(1, 1, 700);
+    }
+    sound.beep(220, 0.5);
+    st.rescue.start(e, () => { if (e.model) e.model.root.visible = false; });
+    if (e.isPlayer) {
+        // primeiro o piloto vê a batida; depois o aviso
+        setTimeout(() => { if (st.race && st.race.player === e) $('acidente').classList.remove('escondido'); }, 2500);
+        setTimeout(() => $('acidente').classList.add('escondido'), 11000);
+        st.resultsT = 10;   // depois do aviso, o resto da corrida é simulado e aparece o resultado
+    } else toast('BANDEIRA AMARELA · acidente forte com ' + e.driver.name + ', resgate na pista', 5);
+}
+// carro destruído: capota ou rodopia no ar, perde rodas e fica soltando fumaça até o resgate
+function crashVisual(e, model) {
+    const cr = e.crash; if (!cr || !st.race) return;
+    const t = st.race.time - e.outT, root = model.root;
+    if (cr.flip) {
+        const u = Math.min(1, t / 1.5);
+        root.position.y += 2.6 * cr.sev * Math.sin(Math.PI * u);           // voa e cai
+        root.rotation.z += cr.rollDir * Math.PI * (u < 1 ? u * u * (3 - 2 * u) : 1);   // termina de cabeça para baixo
+        root.rotation.x = -0.5 * cr.sev * Math.sin(Math.PI * u);
+    } else {
+        const k = Math.exp(-t * 1.5);
+        root.position.y += 0.6 * cr.sev * Math.abs(Math.sin(t * 7)) * k;     // quica
+        root.rotation.z += cr.rollDir * 0.45 * Math.sin(t * 6) * k;
+    }
+    if (model.wheels && !model.lowOn) cr.lostWheels.forEach((i) => { model.wheels[i].pivot.visible = false; });
+    // fumaça fina subindo do carro (densa só no primeiro segundo)
+    if (root.visible && Math.random() < (t < 1 ? 0.3 : 0.06)) {
+        const c = e.car;
+        st.fx.emit(c.x, track.y[e.idx] + 0.6, c.z, (Math.random() - 0.5) * 0.6, 1.6 + Math.random(), (Math.random() - 0.5) * 0.6, 0.32, 0.32, 0.34, 0.22, 0.6, 2.8, 1.2);
+    }
+}
+
 // carro parado na vaga: sobe no macaco e as rodas saem e voltam no meio da parada
 function pitVisual(e, model) {
     const pt = e.pit, stopped = pt && pt.phase === 'parado';
@@ -1104,9 +1155,9 @@ function frame(now) {
     // depois da sua chegada: os outros completam a volta em alta velocidade, sem desenhar
     if (st.finishing != null && st.screen === 'play') {
         const r = st.race;
-        for (let k = 0; k < 2400 && !r.entities.every((e) => e.finished); k++) { r.step({}); st.rec.step(DT); st.finishing++; }
+        for (let k = 0; k < 2400 && !r.entities.every((e) => e.finished || e.out); k++) { r.step({}); st.rec.step(DT); st.finishing++; }
         r.events.length = 0;
-        if (r.entities.every((e) => e.finished) || st.finishing > 240 * 150) { st.finishing = null; showResults(); }
+        if (r.entities.every((e) => e.finished || e.out) || st.finishing > 240 * 150) { st.finishing = null; showResults(); }
         else toast('Esperando os outros pilotos cruzarem a linha…', 1);
     }
     // vibração na zebra
@@ -1124,6 +1175,7 @@ function frame(now) {
     for (const { entity: e, model } of aiModels) { model.setDamage(e.car.dmg); model.setCompound(e.car.compound); }
     playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, roll: pt.roll, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
     pitVisual(p, playerModel);
+    if (p.out) crashVisual(p, playerModel); else playerModel.root.visible = true;
     // adversários (versão simples quando longe)
     // motor danificado: fumaça saindo pela traseira
     if (st.screen === 'play' && st.race) for (const e of st.race.entities) {
@@ -1135,12 +1187,14 @@ function frame(now) {
     }
     // nos boxes: equipe trabalhando, carro no macaco e rodas saindo e voltando
     if (st.crews && st.race) st.crews.update(dt, st.race.entities);
+    if (st.rescue && st.screen === 'play') st.rescue.update(dt);
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
         const qt = onTrack(e.idx, e.lat, q.yaw);
         model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, roll: qt.roll, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon }, qt.y, st.screen === 'play' ? dt : 0);
         model.setLow((q.x - pp.x) ** 2 + (q.z - pp.z) ** 2 > 110 * 110);
         pitVisual(e, model);
+        if (e.out) crashVisual(e, model); else model.root.visible = true;
     }
     // fantasma
     let gp = null;
