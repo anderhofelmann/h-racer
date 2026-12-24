@@ -117,27 +117,45 @@ export function buildWorld(track, renderer, settings) {
     groundTex.repeat.set(450, 450);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(track.x.reduce((a, b) => a + b) / track.n, -0.03, track.z.reduce((a, b) => a + b) / track.n);
+    // desenhado primeiro e sem gravar profundidade: nunca aparece por cima do asfalto (antes "brigava" com a pista)
+    ground.material.depthWrite = false; ground.renderOrder = -10;
     ground.receiveShadow = true; scene.add(ground);
     // barreiras de pneus com faixas
-    const ads = ['PNEUS ROCHA', 'CASAS CURITIBA', 'H-RACER', 'ANDERSOFT', 'BANCO SOL', 'BRISE ESQUADRIAS', 'OLEO VALE'];
-    const wallTex = street
-        ? canvasTex(512, 64, (x, w, h) => { x.fillStyle = '#C9CCD1'; x.fillRect(0, 0, w, h); const a = ads[Math.floor(Math.random() * ads.length)]; x.fillStyle = '#1F57C2'; x.fillRect(0, 10, w, 34); x.fillStyle = '#fff'; x.font = 'italic 800 26px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.fillText(a + '   ·   ' + a, w / 2, 37); x.fillStyle = '#9A9DA3'; x.fillRect(0, h - 8, w, 8); })
-        : canvasTex(128, 32, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#E8E8E8' : '#1F57C2'; x.fillRect(i * 16, 0, 16, h); } x.fillStyle = '#16181c'; x.fillRect(0, h * 0.62, w, h * 0.38); });
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8, side: THREE.DoubleSide });
+    // propagandas nos guardrails e muros: cada trecho de 36 m com um anúncio diferente
+    const ads = [
+        ['ANDERSOFT', '#1B2A4A', '#FFFFFF'], ['www.andersoft.com.br', '#1B2A4A', '#8FD8FF'],
+        ['CASAS CURITIBA', '#FFFFFF', '#5F5C48'], ['www.casascuritiba.com.br', '#FFFFFF', '#5F5C48'],
+        ['BRISE ESQUADRIAS', '#243845', '#FFFFFF'], ['www.briseesquadrias.com.br', '#243845', '#BFE3F5'],
+    ];
+    const wallMats = ads.map(([txt, bg, fg]) => new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide, map: canvasTex(1024, 128, (x, w, h) => {
+        x.fillStyle = bg; x.fillRect(0, 0, w, h);
+        x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+        const url = txt.startsWith('www.');
+        x.font = url ? '700 50px Inter, Arial, sans-serif' : 'italic 800 78px "Barlow Condensed", Arial, sans-serif';
+        x.fillText(txt, w / 2, h * 0.42);
+        // faixa de baixo: pneus listrados (autódromo) ou base de concreto (rua)
+        if (street) { x.fillStyle = '#9A9DA3'; x.fillRect(0, h * 0.84, w, h * 0.16); }
+        else for (let i = 0; i < 32; i++) { x.fillStyle = i % 2 ? '#E8E8E8' : '#1F57C2'; x.fillRect(i * 32, h * 0.8, 32, h * 0.2); }
+    }) }));
     for (const s of [1, -1]) {
-        const N = track.n, pos = [], uv = [], idx = [];
-        for (let k = 0; k <= N; k++) {
-            const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.y[i];
-            pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
-            const uu = s * k * STEP / (street ? 24 : 6);   // lado direito com a textura invertida: as propagandas leem certo dos dois lados
-            uv.push(uu, 0, uu, 1);
-            if (k > 0) { const q = k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
+        const N = track.n, K = 18, pos = [], uv = [], idx = [], g = new THREE.BufferGeometry();
+        let vi = 0, chunk = 0;
+        for (let k0 = 0; k0 < N; k0 += K, chunk++) {
+            const start = idx.length, k1 = Math.min(N, k0 + K);
+            for (let k = k0; k <= k1; k++) {
+                const i = k % N, wd = track.wallAt(i, s), x = track.x[i] + track.leftX(i) * s * wd, z = track.z[i] + track.leftZ(i) * s * wd, y = track.y[i];
+                pos.push(x, y - 0.3, z, x, y + (street ? 1.3 : 1.0), z);
+                const uu = s * (k - k0) * STEP / 12;   // lado direito invertido: o texto lê certo dos dois lados
+                uv.push(uu, 0, uu, 1);
+                if (k > k0) { const q = vi + (k - k0) * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
+            }
+            vi += (k1 - k0 + 1) * 2;
+            g.addGroup(start, idx.length - start, (chunk + (s > 0 ? 0 : 3)) % ads.length);
         }
-        const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(idx); g.computeVertexNormals();
-        const w = new THREE.Mesh(g, wallMat); w.castShadow = false; w.receiveShadow = true; scene.add(w); // sombra da parede de dois lados fazia riscos na grama
+        const w = new THREE.Mesh(g, wallMats); w.castShadow = false; w.receiveShadow = true; scene.add(w);
     }
     // linha de largada (xadrez) e grid
     const checker = canvasTex(64, 16, (x, w, h) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; x.fillRect(i * 4, j * 4, 4, 4); } }, false);

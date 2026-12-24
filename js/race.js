@@ -79,10 +79,14 @@ export class Race {
 
     standings() {
         const L = this.track.length;
+        // primeiro quem percorreu mais (voltas completas); empate de voltas na chegada: quem cruzou antes (com punição)
+        const dist = (e) => (e.finished ? e.finishLaps * L : e.progress);
         return this.entities.slice().sort((a, b) => {
-            if (a.finished && b.finished) return (a.finishTime + a.penalty) - (b.finishTime + b.penalty);
+            if (a.finished && b.finished) return (b.finishLaps - a.finishLaps) || ((a.finishTime + a.penalty) - (b.finishTime + b.penalty));
+            const d = dist(b) - dist(a);
+            if (Math.abs(d) > 1) return d;
             if (a.finished !== b.finished) return a.finished ? -1 : 1;
-            return b.progress - a.progress;
+            return 0;
         }).map((e, i, arr) => { e.pos = i + 1; e.gapAhead = i ? (arr[i - 1].progress - e.progress) / Math.max(15, e.car.speed) : 0; void L; return e; });
     }
 
@@ -304,7 +308,7 @@ export class Race {
         e.lap++;
         e.lapStart = tc; e.splits = []; e.invalid = false;
         if (this.mode === 'corrida' && !e.finished && (e.lap > this.opts.laps || (this.checkered && e.lap > 1))) {
-            e.finished = true; e.finishTime = tc;
+            e.finished = true; e.finishTime = tc; e.finishLaps = e.lap - 1;   // voltas completas (quem levou volta termina com menos)
             if (!this.checkered) { this.checkered = true; this.events.push({ type: 'bandeirada', entity: e }); }
             this.events.push({ type: 'chegada', entity: e });
         }

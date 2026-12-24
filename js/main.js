@@ -356,7 +356,8 @@ function updateHud() {
             const e = standings[k], leader = standings[0];
             let gap = 'Líder';
             if (k > 0) {
-                if (e.finished && leader.finished) gap = fmt(e.finishTime - leader.finishTime, true);
+                if (e.finished && leader.finished && e.finishLaps < leader.finishLaps) gap = '+' + (leader.finishLaps - e.finishLaps) + ' V';
+                else if (e.finished && leader.finished) gap = fmt(e.finishTime - leader.finishTime, true);
                 else { const laps = Math.floor((leader.progress - e.progress) / track.length); gap = laps >= 1 ? '+' + laps + ' V' : '+' + ((leader.progress - e.progress) / Math.max(20, e.car.speed)).toFixed(1).replace('.', ','); }
             }
             if (e.pit) gap = 'BOX';
@@ -417,6 +418,7 @@ function showResults() {
         let time;
         const pen = e.penalty ? ` <small style="color:#FF8A5C">(+${e.penalty} s)</small>` : '';
         if (k === 0) time = fmt(e.finishTime + e.penalty) + pen;
+        else if (e.finished && e.finishLaps < leader.finishLaps) { const n = leader.finishLaps - e.finishLaps; time = '+' + n + (n > 1 ? ' voltas' : ' volta') + pen; }
         else if (e.finished) time = fmt(e.finishTime + e.penalty - leader.finishTime - leader.penalty, true) + pen;
         else { const laps = Math.floor((leader.progress - e.progress) / track.length); time = laps >= 1 ? '+' + laps + (laps > 1 ? ' voltas' : ' volta') : '+' + ((leader.progress - e.progress) / Math.max(20, e.car.speed)).toFixed(1).replace('.', ',') + ' (na pista)'; }
         const col = teamColor(e.team);
