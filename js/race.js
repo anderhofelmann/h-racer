@@ -35,7 +35,7 @@ export class Race {
             // pneu de largada: chuva se molhado; no seco, o seu é o escolhido e os adversários variam
             const wetStart = opts.weather === 'chuva';
             const comp = wetStart ? 'chuva' : driver === me ? (opts.startCompound || 'medio') : ['medio', 'macio', 'medio', 'duro', 'medio'][k % 5];
-            const car = new Car({ fuel: race ? 30 : 40, compound: comp, wearMul: opts.wearMul ?? 1, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
+            const car = new Car({ setup: driver === me ? opts.setup : undefined, fuel: race ? 30 : 40, compound: comp, wearMul: opts.wearMul ?? 1, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
                 splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, boxReq: false, nextCompound: null, pit: null, pitStops: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
             this.entities.push(e);
@@ -151,7 +151,7 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7); this.hurt(ents[b], v, 7); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
     }
@@ -171,6 +171,7 @@ export class Race {
                 car.setWorldVel((wx - vn * nx) * 0.8 - nx * vn * 0.25, (wz - vn * nz) * 0.8 - nz * vn * 0.25);
                 car.r *= 0.4;
                 if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
+                this.hurt(e, vn, 10);
             }
         }
         // linha de chegada (instante exato do cruzamento)
@@ -203,6 +204,13 @@ export class Race {
         }
     }
 
+    // batida forte quebra a asa dianteira (o conserto é feito nos boxes)
+    hurt(e, v, limit) {
+        if (v <= limit || this.opts.damage === false) return;
+        const before = e.car.damage;
+        e.car.damage = Math.min(1, before + (v - limit) * 0.06);
+        if (e.isPlayer && Math.floor(e.car.damage * 4) > Math.floor(before * 4)) this.events.push({ type: 'dano', entity: e, damage: e.car.damage });
+    }
     // aderência que o carro tem agora (pista, composto e desgaste) — o adversário dosa o ritmo por ela
     effGrip(e) {
         const c = e.car, w = c.tires.reduce((s, t) => s + t.wear, 0) / 4;
@@ -222,6 +230,7 @@ export class Race {
         const wrong = (this.weather === 'chuva') !== (e.car.compound === 'chuva');
         // projeta o desgaste até a bandeirada: se o pneu não chega inteiro, para (não antes da metade da vida)
         const perLap = w / Math.max(0.5, e.lap - 1 + e.s / this.track.length);
+        if (rem >= 1 && e.car.damage > 0.35) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); return; }
         if (rem >= 1 && ((w > 0.45 && w + perLap * (rem + 0.6) > 0.88) || w > 0.8 || wrong)) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); }
     }
     // carro na faixa dos boxes: andando sozinho a 80 km/h, parada e troca de pneus, saída
@@ -239,12 +248,12 @@ export class Race {
             const toBox = dist(p.s, P.box);
             p.v = Math.min(P.speed, Math.sqrt(Math.max(0, 2 * 9 * toBox)));
             lat = P.lat;
-            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.2 + Math.random() * 0.8; }
+            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.2 + Math.random() * 0.8 + (car.damage > 0.05 ? 3.5 : 0); }   // trocar a asa leva mais tempo
         } else if (p.phase === 'parado') {
             p.v = 0; lat = P.lat;
             if (p.t >= p.stopT) {
                 const comp = e.nextCompound || this.suggestCompound(e);
-                car.changeTires(comp); e.pitStops++;
+                car.changeTires(comp); car.damage = 0; e.pitStops++;
                 this.events.push({ type: 'box-troca', entity: e, stop: p.stopT, compound: comp });
                 p.phase = 'saida'; e.nextCompound = null;
             }
@@ -276,7 +285,7 @@ export class Race {
         if (e.lap > 0 && !e.finished) {
             const time = tc - e.lapStart;
             const splits = e.splits.slice();
-            splits[2] = time - (splits[1] ?? time);
+            splits[2] = splits[0] != null && splits[1] != null ? time - splits[0] - splits[1] : null;   // terceiro setor = o que falta
             const valid = !e.invalid && splits[0] != null && splits[1] != null;
             e.lastLap = time;
             if (valid && (e.bestLap == null || time < e.bestLap)) e.bestLap = time;

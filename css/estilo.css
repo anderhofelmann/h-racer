@@ -71,6 +71,15 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 
 /* pausa */
 .pausa { width: 340px; }
+#pausa:not(.escondido) { display: flex; gap: 20px; flex-direction: row; align-items: center; justify-content: center; }
+.tele { width: min(560px, 92vw); }
+.tele h3 { margin: 0; font: italic 800 24px 'Barlow Condensed'; }
+.tele canvas { width: 100%; height: auto; background: #0B0E13; border-radius: 10px; }
+.tele i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 6px 0 12px; }
+.tl-ult { background: #FF6A2B; } .tl-mel { background: #B9A6FF; }
+#teleResumo { font-size: 13.5px; line-height: 1.5; }
+#teleResumo b { color: var(--orange); }
+@media (max-width: 960px) { .tele { display: none; } }
 .pausa button { height: 48px; border-radius: 10px; border: 1px solid var(--line); background: #0F131A; font-size: 15px; font-weight: 600; }
 .pausa button.principal, .pausa button:hover { background: var(--orange); color: var(--bg); border-color: var(--orange); }
 
@@ -107,6 +116,25 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .toast { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); background: rgba(10, 13, 18, 0.9); border: 1px solid var(--orange); border-radius: 12px; padding: 12px 20px; font: 700 22px 'Barlow Condensed'; letter-spacing: 0.5px; }
 #hud.cockpit .velo, #hud.cockpit .pneus, #hud.cockpit .mapa { display: none; }
 #hud.limpo > *:not(.toast) { display: none; }
+
+/* ranking online */
+.ranking ol { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; counter-reset: r; }
+.ranking li { display: flex; justify-content: space-between; padding: 3px 0; border-top: 1px solid #222937; counter-increment: r; }
+.ranking li::before { content: counter(r) 'º'; width: 26px; color: var(--muted); }
+.ranking li span { flex: 1; } .ranking li b { font-family: 'Barlow Condensed'; font-size: 15px; }
+.ranking li.voce span, .ranking li.voce b { color: var(--orange); }
+label.texto { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+label.texto input { height: 38px; border-radius: 8px; border: 1px solid var(--line); background: #0F131A; color: var(--text); padding: 0 10px; font-size: 14px; }
+
+/* acerto */
+.acerto { width: 560px; max-height: 92vh; overflow: auto; }
+.acerto h2 { margin: 0; font: italic 800 40px 'Barlow Condensed', sans-serif; }
+.ac-linha { display: grid; grid-template-columns: 1fr 150px 54px; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid #222937; }
+.ac-linha span { display: flex; flex-direction: column; gap: 3px; } .ac-linha small { color: var(--muted); font-size: 12px; }
+.ac-linha input { accent-color: var(--orange); } .ac-linha em { font: 700 18px 'Barlow Condensed'; font-style: normal; text-align: right; }
+.acerto .dois button { height: 46px; border-radius: 10px; border: 1px solid var(--line); background: #0F131A; font-weight: 600; }
+.acerto .dois button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
+#hud .dano { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #4A1712; color: #FF9A8C; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }
 
 /* boxes */
 #hud .box { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #12324A; color: #8FD8FF; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }

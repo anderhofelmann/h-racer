@@ -18,6 +18,7 @@ export class Input {
         this.touch = { steer: 0, throttle: 0, brake: 0, drs: false, taps: new Set() };
         this.tilt = 0;
         addEventListener('keydown', (e) => {
+            if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;   // digitando o nome
             if (Object.values(KEYS).flat().includes(e.code)) e.preventDefault();
             if (!this.down.has(e.code)) this.pressed.add(e.code);
             this.down.add(e.code);

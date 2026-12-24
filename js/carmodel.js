@@ -119,8 +119,9 @@ export function createCar(opts = {}) {
     add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.645, 0.32);
     // asa dianteira
     add(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.carbon, 0, 0.11, 2.92);
+    const flaps = [];
     for (const s of [1, -1]) {
-        add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84).rotation.x = -0.25;
+        const fl = add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84); fl.rotation.x = -0.25; flaps.push(fl);
         add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9);
     }
     // asa traseira
@@ -210,6 +211,8 @@ export function createCar(opts = {}) {
     let spinAngle = 0, isLow = false;
     return {
         redMat: M.red,
+        // asa dianteira quebrada: some um lado do flap, depois os dois
+        setDamage(d) { if (flaps.length) { flaps[0].visible = d < 0.45; flaps[1].visible = d < 0.8; } },
         setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
         // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora
         setHaloView(mode) {

@@ -31,6 +31,12 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Acerto do carro** por pista (menu e pausa): asa (velocidade na reta × aderência nas curvas), balanço de freio e marchas curtas ou longas.
+- **Telemetria** na pausa: gráfico de velocidade da última volta contra a melhor, acelerador e freio, e em qual setor você perdeu mais tempo.
+- **Danos:** batida forte quebra a asa dianteira (o carro perde pressão aerodinâmica e sai de frente); o conserto é feito na parada nos boxes. Dá para desligar na preparação da corrida.
+- **Ranking online** por pista: coloque seu nome em Ajustes e, a cada novo recorde no Contra o relógio (pista seca), seu tempo entra no ranking da sua hospedagem. Os 5 melhores aparecem no cartão da pista. Usa o PHP da hospedagem e grava em `data/` (protegida pelo `data/.htaccess`).
+- **Correção:** o tempo do terceiro setor era calculado errado.
+
 - **Paradas nos boxes e estratégia de pneus:** quatro compostos (Macio: mais rápido e gasta logo; Médio; Duro: dura mais; Chuva). O pneu perde aderência aos poucos e "cai" no fim da vida. Aperte **B** para pedir box (**N** escolhe o pneu): o carro entra sozinho na faixa a 80 km/h, para, troca os pneus e volta. Os adversários planejam as paradas pelo desgaste, e cada um larga com um composto, então as estratégias variam. Na preparação da corrida: pneu de largada e desgaste (Desligado, Normal ou Alto).
 - **Clima e horário:** chuva (menos aderência para todos, spray atrás dos carros, asfalto brilhando, céu fechado e luz traseira piscando) e corridas no fim de tarde. Escolha Seco, Chuva ou Sorteado e Dia ou Fim de tarde no cartão da pista.
 - **Retrovisores funcionando** na câmera do cockpit (dá para desligar em Ajustes).

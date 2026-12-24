@@ -1,7 +1,7 @@
 // H-Racer — jogo: telas, loop, câmeras, painel e corrida
 // Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
 import * as THREE from './vendor/three.module.min.js';
-import { DT, COMPOUNDS } from './physics.js';
+import { DT, COMPOUNDS, applySetup, SETUP_DEFAULT } from './physics.js';
 import { Track, TRACKS } from './track.js';
 import { buildWorld, applyAtmosphere } from './scene.js';
 import { createCar } from './carmodel.js';
@@ -19,7 +19,7 @@ import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePo
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -114,8 +114,8 @@ function startSession(mode, champ = false, keepWeather = false) {
     clearAiModels();
     const c = st.champ;
     st.race = new Race(track, c
-        ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear }
-        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear });
+        ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) }
+        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
         const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number });
@@ -124,6 +124,8 @@ function startSession(mode, champ = false, keepWeather = false) {
         aiModels.push({ entity: e, model });
     }
     st.rec = new ReplayRecorder(st.race.entities);
+    st.teleCur = []; st.teleK = -1; st.teleLast = null;
+    try { st.teleBest = JSON.parse(localStorage.getItem(TELE_KEY(track.id)) || 'null'); } catch { st.teleBest = null; }
     st.fx.clear();
     st.tvCams = tvCameras(track);
     const p = st.race.player;
@@ -150,8 +152,12 @@ function handleEvents() {
     for (const ev of race.events) {
         if (ev.type === 'luz') sound.beep(440, 0.18);
         else if (ev.type === 'largada') { sound.beep(880, 0.35); st.goT = 1.2; }
-        else if (ev.type === 'batida' || ev.type === 'muro') { sound.hit(Math.min(1, ev.v / 18)); input.rumble(Math.min(1, ev.v / 12), 0.6, 220); }
+        else if (ev.type === 'batida' || ev.type === 'muro') {
+            const c = race.player.car;
+            for (let k = 0; k < Math.min(40, ev.v * 3); k++) st.fx.emit(c.x + (Math.random() - 0.5) * 2, track.y[race.player.idx] + 0.3, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 8, 1 + Math.random() * 3, (Math.random() - 0.5) * 8, 1, 0.65 + Math.random() * 0.25, 0.2, 0.9, 0.18, 0.5, 0);
+            sound.hit(Math.min(1, ev.v / 18)); input.rumble(Math.min(1, ev.v / 12), 0.6, 220); }
         else if (ev.type === 'volta' && ev.entity.isPlayer) {
+            teleLap(ev);
             if (st.qsim) {
                 st.qLaps++;
                 if (ev.valid && (st.qBest == null || ev.time < st.qBest)) st.qBest = ev.time;
@@ -163,11 +169,13 @@ function handleEvents() {
                     const prev = st.best ? st.best.time : null;
                     saveBest(track.id, ev.time, rec.frames, ev.splits);
                     st.best = loadBest(track.id);
+                    if (st.mode === 'relogio' && st.weather !== 'chuva') submitRanking(ev.time, ev.splits);
                     toast('NOVA MELHOR VOLTA · ' + fmt(ev.time) + (prev ? '  (' + fmt(ev.time - prev, true) + ')' : ''));
                 } else toast((ev.valid ? 'Volta ' : 'Volta inválida · ') + fmt(ev.time));
             } else if (!race.player.finished) toast('Volta ' + fmt(ev.time) + (race.player.lap === st.race.opts.laps ? '  ·  ÚLTIMA VOLTA' : ''));
         } else if (ev.type === 'box-entrada' && ev.entity.isPlayer) toast('Entrando nos boxes · limite de 80 km/h');
         else if (ev.type === 'box-troca' && ev.entity.isPlayer) { toast('Parada de ' + ev.stop.toFixed(1).replace('.', ',') + ' s · pneus ' + COMPOUNDS[ev.compound].name.toUpperCase() + ' (frios: cuidado na primeira volta)', 4); sound.beep(660, 0.15); }
+        else if (ev.type === 'dano') { toast(ev.damage > 0.6 ? 'ASA DIANTEIRA DESTRUÍDA · vá para os boxes (B)' : 'Asa dianteira danificada · o carro sai de frente', 4); input.rumble(1, 1, 300); }
         else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
@@ -284,6 +292,8 @@ function updateHud() {
     setText($('hComp'), comp.name); $('hComp').style.color = comp.color;
     setText($('hGasto'), wearPct + '% gasto'); $('hGasto').style.color = wearPct > 72 ? '#FF6B5C' : wearPct > 50 ? '#F2C744' : '';
     const boxTxt = p.pit ? (p.pit.phase === 'parado' ? 'TROCANDO OS PNEUS…' : 'NOS BOXES · 80 KM/H') : p.boxReq ? 'BOX NESTA VOLTA · ' + COMPOUNDS[p.nextCompound].name.toUpperCase() : '';
+    const dmg = Math.round(car.damage * 100);
+    setText($('hDano'), dmg > 4 ? 'ASA DIANTEIRA ' + dmg + '% DANIFICADA' : ''); $('hDano').classList.toggle('escondido', dmg <= 4);
     setText($('hBox'), boxTxt); $('hBox').classList.toggle('escondido', !boxTxt);
     car.tires.forEach((tr, i) => {
         const el = tireEls[i], tt = Math.round(tr.temp);
@@ -407,13 +417,121 @@ function renderMirrors(car) {
     void car;
 }
 
+// ── ranking online (precisa do PHP da hospedagem; sem ele, simplesmente não aparece) ──
+const RANK_URL = 'api/ranking.php';
+async function loadRanking() {
+    const box = $('pistaRanking'), id = track.id;
+    try {
+        const r = await fetch(RANK_URL + '?pista=' + encodeURIComponent(id), { cache: 'no-store' });
+        const d = await r.json();
+        if (id !== track.id || !Array.isArray(d.tempos)) return;
+        const me = (settings.playerName || '').toLowerCase();
+        box.querySelector('ol').innerHTML = d.tempos.length
+            ? d.tempos.slice(0, 5).map((t) => `<li class="${t.nome.toLowerCase() === me ? 'voce' : ''}"><span>${t.nome.replace(/[<>&]/g, '')}</span><b>${fmt(t.tempo)}</b></li>`).join('')
+            : '<li style="counter-increment:none"><span class="cinza">Ninguém ainda: faça o primeiro tempo no Contra o relógio</span></li>';
+        box.classList.remove('escondido');
+    } catch { box.classList.add('escondido'); }
+}
+async function submitRanking(time, splits) {
+    if (!settings.playerName || settings.playerName.trim().length < 2) {
+        if (!st.askedName) { st.askedName = true; setTimeout(() => toast('Coloque seu nome em Ajustes para entrar no ranking online', 4), 3500); }
+        return;
+    }
+    try {
+        const r = await fetch(RANK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pista: track.id, nome: settings.playerName, tempo: time, setores: splits }) });
+        const d = await r.json();
+        if (d.ok && d.melhorou) setTimeout(() => toast(`Ranking online: você está em ${d.posicao}º de ${d.total}`, 4), 3500);
+    } catch {}
+}
+
+// ── telemetria: velocidade, acelerador e freio a cada 5 m da volta ──
+const TELE_KEY = (id) => 'hracer.tele.' + id;
+function teleSample(p, cmd) {
+    if (p.lap < 1 || p.pit) return;
+    const k = Math.floor(p.s / 5);
+    if (k === st.teleK) return;
+    st.teleK = k;
+    st.teleCur.push([Math.round(p.s), Math.round(p.car.kmh), Math.round((cmd.throttle || 0) * 100), Math.round((cmd.brake || 0) * 100)]);
+}
+function teleLap(ev) {
+    const pts = st.teleCur.filter((p, k) => !(k < 5 && p[0] > track.length - 60)).sort((a, b) => a[0] - b[0]); st.teleCur = []; st.teleK = -1;   // tira as amostras de antes da linha
+    if (pts.length < 50) return;
+    st.teleLast = { pts, time: ev.time, splits: ev.splits, valid: ev.valid };
+    if (ev.valid && (!st.teleBest || ev.time < st.teleBest.time)) {
+        st.teleBest = st.teleLast;
+        try { localStorage.setItem(TELE_KEY(track.id), JSON.stringify(st.teleBest)); } catch {}
+    }
+}
+function drawTele() {
+    const box = $('teleCaixa'), L = st.teleLast;
+    box.classList.toggle('escondido', !L);
+    if (!L) return;
+    const B = st.teleBest && st.teleBest !== L ? st.teleBest : null;
+    const c = $('teleGrafico'), x = c.getContext('2d'), W = c.width, H = c.height, len = track.length;
+    const top = 20, sp = 280, pedal = 110, gap = 30;
+    x.clearRect(0, 0, W, H);
+    const X = (s) => 40 + (s / len) * (W - 60);
+    const Y = (v) => top + sp - (v / 360) * sp;
+    // grade e setores
+    x.strokeStyle = '#222937'; x.lineWidth = 1; x.fillStyle = '#7C8596'; x.font = '20px Inter, Arial';
+    for (const v of [100, 200, 300]) { x.beginPath(); x.moveTo(40, Y(v)); x.lineTo(W - 20, Y(v)); x.stroke(); x.fillText(String(v), 2, Y(v) + 6); }
+    for (let k = 1; k <= 2; k++) { const sx = X(track.sectors[k] * 2); x.setLineDash([6, 6]); x.beginPath(); x.moveTo(sx, top); x.lineTo(sx, H - 10); x.stroke(); x.setLineDash([]); x.fillText('S' + (k + 1), sx + 6, top + 18); }
+    x.fillText('S1', 46, top + 18);
+    const line = (pts, i, color, base, scale, w) => {
+        x.strokeStyle = color; x.lineWidth = w; x.beginPath();
+        pts.forEach((p, k) => { const px = X(p[0]), py = base(p[i] * scale); if (k) x.lineTo(px, py); else x.moveTo(px, py); });
+        x.stroke();
+    };
+    if (B) line(B.pts, 1, '#B9A6FF', Y, 1, 3);
+    line(L.pts, 1, '#FF6A2B', Y, 1, 3);
+    // acelerador (verde) e freio (vermelho) da última volta
+    const py0 = top + sp + gap, PY = (v) => py0 + pedal - (v / 100) * pedal;
+    x.fillStyle = '#7C8596'; x.fillText('pedais', 2, py0 + 18);
+    line(L.pts, 2, '#39D98A', PY, 1, 2);
+    line(L.pts, 3, '#FF4B3E', PY, 1, 2);
+    // resumo: onde ganhou ou perdeu
+    let txt = `Última volta <b>${fmt(L.time)}</b>${L.valid ? '' : ' (inválida)'}. Velocidade máxima ${Math.max(...L.pts.map((p) => p[1]))} km/h.`;
+    if (B && B.splits && L.splits) {
+        const d = [0, 1, 2].map((k) => (L.splits[k] ?? 0) - (B.splits[k] ?? 0));
+        const worst = d.indexOf(Math.max(...d));
+        txt += ` Contra a melhor (${fmt(B.time)}): ` + d.map((v, k) => `S${k + 1} ${fmt(v, true)}`).join(' · ') + '.';
+        if (d[worst] > 0.05) txt += ` Mais tempo perdido no <b>setor ${worst + 1}</b>: compare onde a linha laranja fica abaixo da roxa.`;
+    }
+    $('teleResumo').innerHTML = txt;
+}
+
+// ── acerto do carro (por pista) ──
+function setupFor(id) { return { ...SETUP_DEFAULT, ...(settings.setups[id] || {}) }; }
+function renderSetup() {
+    const s = setupFor(track.id);
+    $('acPista').textContent = track.name + ' · o acerto fica salvo para esta pista';
+    const bind = (id, key, fmtV) => {
+        const el = $(id); el.value = s[key]; $(id + 'V').textContent = fmtV(s[key]);
+        el.oninput = () => {
+            s[key] = +el.value; $(id + 'V').textContent = fmtV(s[key]);
+            settings.setups[track.id] = { ...s }; saveSettings(settings);
+            if (st.race) st.race.player.car.s = applySetup(s);
+            summary();
+        };
+    };
+    const summary = () => {
+        const sp = applySetup(s);
+        $('acResumo').textContent = `Pressão aerodinâmica ${Math.round(sp.clA / 4.4 * 100)}% · arrasto ${Math.round(sp.cdA / 1.3 * 100)}% · ${Math.round(sp.brakeFront * 100)}% do freio na frente`;
+    };
+    bind('acAsa', 'wing', (v) => String(v));
+    bind('acFreio', 'brakeBias', (v) => v + '%');
+    bind('acMarchas', 'gearing', (v) => (v > 0 ? '+' : '') + v);
+    summary();
+}
+
 // ── telas ──
 function showScreen(name) {
     st.screen = name;
-    for (const [id, s] of [['menu', 'menu'], ['ajustes', 'ajustes'], ['pausa', 'pause'], ['prep', 'prep'], ['resultado', 'resultado'], ['camp', 'camp']]) $(id).classList.toggle('escondido', name !== s);
+    for (const [id, s] of [['menu', 'menu'], ['ajustes', 'ajustes'], ['pausa', 'pause'], ['prep', 'prep'], ['resultado', 'resultado'], ['camp', 'camp'], ['acerto', 'acerto']]) $(id).classList.toggle('escondido', name !== s);
     $('hud').classList.toggle('escondido', !(name === 'play' || name === 'pause'));
     $('toque').classList.toggle('escondido', !(TOUCH && name === 'play'));
     $('replay').classList.toggle('escondido', name !== 'replay');
+    if (name === 'pause') drawTele();
     if (name === 'pause') document.querySelector('#pausa [data-acao="reiniciar"]').textContent = st.qsim ? 'Encerrar a classificação' : st.mode === 'corrida' ? 'Recomeçar a corrida' : 'Recomeçar a volta';
     document.body.classList.toggle('jogando', name === 'play');
     if (TOUCH && name === 'play' && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
@@ -426,6 +544,7 @@ function menuInfo() {
     $('pistaCurvas').textContent = String(turns);
     const b = loadBest(track.id);
     $('pistaRecorde').textContent = b ? fmt(b.time) : 'sem tempo';
+    loadRanking();
 }
 function idleCar() {
     if (st.fx) previewAtmosphere();
@@ -514,6 +633,9 @@ document.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('clic
     else if (a === 'quali-largar') startSession('corrida', true, true);
     else if (a === 'sair') { st.qsim = null; idleCar(); showScreen('menu'); menuInfo(); }
     else if (a === 'ver-replay') startReplay();
+    else if (a === 'acerto') { st.returnTo = st.screen === 'pause' ? 'pause' : 'menu'; renderSetup(); showScreen('acerto'); }
+    else if (a === 'acerto-padrao') { delete settings.setups[track.id]; saveSettings(settings); if (st.race) st.race.player.car.s = applySetup(SETUP_DEFAULT); renderSetup(); }
+    else if (a === 'acerto-ok') showScreen(st.returnTo);
 }));
 
 const ASSISTS = [
@@ -551,6 +673,8 @@ function renderSettings() {
         b.classList.toggle('ativo', Math.abs(settings.quality - +b.dataset.qualidade) < 0.01);
         b.onclick = () => { settings.quality = +b.dataset.qualidade; saveSettings(settings); applyQuality(); renderSettings(); };
     });
+    const nm = $('optNome'); nm.value = settings.playerName || '';
+    nm.onchange = () => { settings.playerName = nm.value.trim().slice(0, 16); saveSettings(settings); };
     const aq = $('optAuto'); aq.checked = !!settings.autoQuality;
     aq.onchange = () => { settings.autoQuality = aq.checked; resScale = 1; applyQuality(); saveSettings(settings); };
     const mi = $('optEspelhos'); mi.checked = !!settings.mirrors;
@@ -738,6 +862,7 @@ function frame(now) {
         while (st.acc >= DT && steps < 48) {
             race.step(autoBrake(cmd, p));
             st.rec.step(DT);
+            teleSample(p, p.cmd || cmd);
             if (st.mode === 'relogio' && p.lap > 0) rec.add(race.time - p.lapStart, p.s, p.car.x, track.y[p.idx], p.car.z, p.car.yaw);
             st.acc -= DT; steps++;
         }
@@ -771,6 +896,8 @@ function frame(now) {
     const car = p.car;
     const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'zebra' ? 0.5 : 0), 0);
     const y = track.y[p.idx] + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
+    playerModel.setDamage(car.damage);
+    for (const { entity: e, model } of aiModels) model.setDamage(e.car.damage);
     playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
     // adversários (versão simples quando longe)
     for (const { entity: e, model } of aiModels) {

@@ -31,6 +31,7 @@
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
     <button class="item" data-acao="corrida"><span><b>Corrida</b><small>Largada parada contra até 19 adversários</small></span></button>
     <button class="item" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span></button>
+    <button class="item" data-acao="acerto"><span><b>Acerto do carro</b><small>Asa, freio e marchas para cada pista</small></span></button>
     <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
   </nav>
   <aside class="cartao pista">
@@ -43,6 +44,7 @@
       <div><b id="pistaRecorde" class="azul">–</b>seu recorde</div>
     </div>
     <div class="dois"><button data-pista="-1" aria-label="Pista anterior">Anterior</button><button data-pista="1" aria-label="Próxima pista">Próxima</button></div>
+    <div id="pistaRanking" class="ranking escondido"><span class="rotulo">RANKING ONLINE</span><ol></ol></div>
     <span class="rotulo">CLIMA</span>
     <div class="tres" data-clima="weather"><button data-v="seco">Seco</button><button data-v="chuva">Chuva</button><button data-v="aleatorio">Sorteado</button></div>
     <span class="rotulo">HORÁRIO</span>
@@ -61,6 +63,7 @@
     <div class="grupo"><span class="rotulo">DIFICULDADE</span><div class="tres" data-opcao="difficulty"><button data-v="facil">Fácil</button><button data-v="medio">Médio</button><button data-v="dificil">Difícil</button></div></div>
     <div class="grupo"><span class="rotulo">SEU PNEU DE LARGADA (NO SECO)</span><div class="tres" data-opcao="startCompound"><button data-v="macio">Macio</button><button data-v="medio">Médio</button><button data-v="duro">Duro</button></div></div>
     <div class="grupo"><span class="rotulo">DESGASTE DOS PNEUS</span><div class="tres" data-opcao="wear"><button data-v="0">Desligado</button><button data-v="1">Normal</button><button data-v="2">Alto</button></div></div>
+    <div class="grupo"><span class="rotulo">DANOS NO CARRO</span><div class="dois" data-opcao="damage"><button data-v="1">Ligados</button><button data-v="0">Desligados</button></div></div>
     <div class="grupo"><span class="rotulo">SUA POSIÇÃO NO GRID</span><div class="tres" data-opcao="grid"><button data-v="ultimo">Último</button><button data-v="meio">Meio</button><button data-v="pole">Pole</button></div></div>
     <button class="principal" data-acao="largar">Ir para o grid</button>
     <button data-acao="voltar-menu">Voltar</button>
@@ -85,6 +88,18 @@
 </section>
 
 <!-- ajustes -->
+<section id="acerto" class="cheia escuro escondido" aria-label="Acerto do carro">
+  <div class="cartao acerto">
+    <h2>ACERTO DO CARRO</h2>
+    <div class="cinza" id="acPista"></div>
+    <label class="ac-linha"><span><b>Asa</b><small>Menos: mais rápido na reta · Mais: mais aderência nas curvas</small></span><input type="range" id="acAsa" min="1" max="9" step="1"><em id="acAsaV"></em></label>
+    <label class="ac-linha"><span><b>Balanço de freio</b><small>Mais na frente: mais estável · Mais atrás: vira melhor freando, pode rodar</small></span><input type="range" id="acFreio" min="50" max="64" step="1"><em id="acFreioV"></em></label>
+    <label class="ac-linha"><span><b>Marchas</b><small>Curtas: sai mais forte das curvas · Longas: mais velocidade final</small></span><input type="range" id="acMarchas" min="-2" max="2" step="1"><em id="acMarchasV"></em></label>
+    <div class="cinza" id="acResumo"></div>
+    <div class="dois"><button data-acao="acerto-padrao">Voltar ao padrão</button><button class="principal" data-acao="acerto-ok">Pronto</button></div>
+  </div>
+</section>
+
 <section id="ajustes" class="cheia escondido" aria-label="Ajustes">
   <div class="ajustes-topo">
     <button class="voltar" data-acao="voltar" aria-label="Voltar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 3L5 9l6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -108,6 +123,7 @@
         <div class="tres"><button data-halo="olhos" title="O pilar some, como o piloto vê com os dois olhos">Como o piloto vê</button><button data-halo="solido">Sólido</button><button data-halo="escondido">Escondido</button></div>
         <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
         <div class="tres"><button data-qualidade="1.5">Alta</button><button data-qualidade="1">Média</button><button data-qualidade="0.7">Leve</button></div>
+        <label class="texto"><span>Seu nome no ranking online</span><input type="text" id="optNome" maxlength="16" placeholder="Ex.: Anderson" autocomplete="nickname"></label>
         <label class="chave"><span>Ajuste automático (mantém o jogo fluido)</span><input type="checkbox" id="optAuto"><i></i></label>
         <label class="chave"><span>Retrovisores no cockpit</span><input type="checkbox" id="optEspelhos"><i></i></label>
         <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
@@ -181,22 +197,28 @@
   </div>
   <div class="caixa pneus">
     <div class="quatro" id="hPneus"><span></span><span></span><span></span><span></span></div>
-    <div class="info"><div><b id="hComp">Médio</b> <span id="hGasto" class="cinza"></span></div><div>Comb. <b id="hComb">–</b></div><div id="hAsa" class="asa">ASA FECHADA</div><div id="hBox" class="box escondido"></div></div>
+    <div class="info"><div><b id="hComp">Médio</b> <span id="hGasto" class="cinza"></span></div><div>Comb. <b id="hComb">–</b></div><div id="hAsa" class="asa">ASA FECHADA</div><div id="hBox" class="box escondido"></div><div id="hDano" class="dano escondido"></div></div>
   </div>
   <div id="hToast" class="toast escondido"></div>
 </div>
 
 <!-- pausa -->
 <section id="pausa" class="cheia escuro escondido" aria-label="Pausa">
+  <div class="cartao tele escondido" id="teleCaixa">
+    <div class="linha"><h3>TELEMETRIA</h3><span class="cinza"><i class="tl-ult"></i>última volta <i class="tl-mel"></i>melhor volta</span></div>
+    <canvas id="teleGrafico" width="1040" height="460" aria-label="Gráfico de velocidade, acelerador e freio ao longo da volta"></canvas>
+    <div id="teleResumo"></div>
+  </div>
   <div class="cartao pausa">
     <h2>PAUSA</h2>
     <button data-acao="continuar" class="principal">Continuar</button>
     <button data-acao="reiniciar">Recomeçar a volta</button>
+    <button data-acao="acerto">Acerto do carro</button>
     <button data-acao="ajustes">Ajustes</button>
     <button data-acao="sair">Voltar ao menu</button>
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=8"></script>
+<script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

@@ -39,6 +39,19 @@ export const SPEC = {
 };
 
 // aderência pela temperatura (ponto ideal ~100 °C)
+// Acerto do carro: asa (1 a 9), balanço de freio (% na dianteira) e marchas (-2 curtas … +2 longas)
+export const SETUP_DEFAULT = { wing: 5, brakeBias: 57, gearing: 0 };
+export function applySetup(setup = {}) {
+    const st = { ...SETUP_DEFAULT, ...setup }, k = st.wing - 5, g = st.gearing;
+    return {
+        ...SPEC,
+        clA: SPEC.clA * (1 + 0.045 * k), cdA: SPEC.cdA * (1 + 0.04 * k),
+        clADrs: SPEC.clADrs * (1 + 0.045 * k), cdADrs: SPEC.cdADrs * (1 + 0.04 * k),
+        brakeFront: st.brakeBias / 100,
+        gears: SPEC.gears.map((r) => r * (1 - 0.035 * g)),
+    };
+}
+
 // Compostos de pneu: aderência no seco, ritmo de desgaste e cor da faixa lateral
 export const COMPOUNDS = {
     macio: { name: 'Macio', color: '#FF4B3E', grip: 1.035, wear: 1.8 },
@@ -68,7 +81,8 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export class Car {
     constructor(opts = {}) {
-        this.s = SPEC;
+        this.s = applySetup(opts.setup);
+        this.damage = 0;   // asa dianteira: 0 inteira … 1 destruída
         this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
         this.fuel = opts.fuel ?? SPEC.fuelStart;
         this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
@@ -154,11 +168,11 @@ export class Car {
 
         // ── aerodinâmica ──
         const draft = clamp(env.draft || 0, 0, 1);
-        const clA = (this.drs ? s.clADrs : s.clA) * (1 - 0.25 * draft);
+        const clA = (this.drs ? s.clADrs : s.clA) * (1 - 0.25 * draft) * (1 - 0.2 * this.damage);   // asa quebrada: menos pressão
         const cdA = (this.drs ? s.cdADrs : s.cdA) * (1 - 0.35 * draft);
         const down = 0.5 * RHO * clA * v * v;
         const drag = 0.5 * RHO * cdA * v * v;
-        const aeroF = this.drs ? 0.48 : s.aeroFront;
+        const aeroF = (this.drs ? 0.48 : s.aeroFront) - 0.1 * this.damage;   // e o carro sai de frente
 
         // ── cargas por roda (estática + aero + transferência) ──
         const L = s.a + s.b;
