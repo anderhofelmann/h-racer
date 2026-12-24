@@ -119,6 +119,8 @@ export class Engineer {
             if (w > 0.7 && this.lastWearNote < 0.7 && rem >= 1 && !p.boxReq) { this.lastWearNote = 0.7; this.say(`${this.name}, os pneus estão acabando. Box, box nesta volta. Aperte B, pneus ${compName(race.suggestCompound(p))} estão prontos.`, { prio: 3, when: () => !p.boxReq && !p.pit }); }
             if (w > 0.86 && this.lastWearNote < 0.86 && rem >= 1 && !p.boxReq) { this.lastWearNote = 0.86; this.say('Os pneus caíram! Estamos perdendo muito tempo. Box, box!', { prio: 3, when: () => !p.boxReq && !p.pit }); }
         }
+        // diferenças para quem está na frente e atrás: a cada ~20 s, a partir da 2ª volta
+        if (race.mode === 'corrida' && p.lap >= 2 && !p.pit && !race.checkered) this.gapWatch(dt);
         // mudanças de posição (espera 2 s para não narrar cada toque)
         if (race.mode === 'corrida') {
             const pos = p.pos;
@@ -131,6 +133,47 @@ export class Engineer {
                 else { const by = st[pos - 2]; this.say(`Perdemos a posição${by && !by.isPlayer ? ' para ' + by.driver.name.split(' ')[0] : ''}. P${pos}. Vamos buscar de volta.`, { key: 'pos', cooldown: 6, prio: 2 }); }
                 this.lastPos = pos; this.posT = 0;
             } } else this.posT = 0;
+        }
+    }
+
+    // diferença em segundos entre dois carros, pela velocidade média da corrida (estável, sem pular nas freadas)
+    gapSec(front, back) {
+        const race = this.c.race, avg = Math.max(20, race.player.progress / Math.max(1, race.time));
+        return Math.max(0, (front.progress - back.progress) / avg);
+    }
+    gapWatch(dt) {
+        const race = this.c.race, p = race.player;
+        this.gapT = (this.gapT ?? 8) - dt;
+        if (this.gapT > 0) return;
+        const st = race.standings(), i = st.indexOf(p), ahead = i > 0 ? st[i - 1] : null, behind = st[i + 1] || null;
+        const now = race.time, lapT = race.track.length / Math.max(20, p.progress / Math.max(1, race.time));
+        const prev = this.gapPrev;
+        const snap = { t: now, ahead: ahead && ahead.driver.short, behind: behind && behind.driver.short, ga: ahead ? this.gapSec(ahead, p) : null, gb: behind && !behind.pit ? this.gapSec(p, behind) : null };
+        this.gapPrev = snap;
+        this.gapT = 18 + Math.random() * 6;
+        if (!prev || now - prev.t < 8) return;   // precisa de duas medidas para saber a tendência
+        const per = (d) => (d / (now - prev.t)) * lapT;   // variação por volta
+        const nm = (e) => e.driver.name.split(' ')[0];
+        const s1 = (x) => x.toFixed(1).replace('.', ',');
+        const rate = (x) => (x > 2.5 ? 'rápido, mais de 2 segundos' : s1(x));   // medida curta exagera: arredonda
+        // carro de trás chegando perto: avisa primeiro
+        if (behind && snap.gb != null && prev.behind === snap.behind && snap.gb < 3) {
+            const r = per(snap.gb - prev.gb);   // negativo = ele está chegando
+            if (r < -0.15) { this.say(`${nm(behind)} está a ${s1(snap.gb)} atrás e chegando, ${rate(-r)} por volta. ${snap.gb < 1 ? 'Defenda a posição!' : 'Acelere, empurra!'}`, { key: 'gap', prio: 2 }); return; }
+            if (this.lastGapSide === 'frente' && r > 0.15) { this.lastGapSide = 'tras'; this.say(`Você está abrindo para ${nm(behind)}: ${s1(snap.gb)} atrás, ganhando ${rate(r)} por volta.`, { key: 'gap', prio: 1 }); return; }
+        }
+        if (ahead && snap.ga != null && prev.ahead === snap.ahead && snap.ga < 6) {
+            const r = per(snap.ga - prev.ga);   // negativo = você está chegando
+            this.lastGapSide = 'frente';
+            if (r < -0.1) this.say(`${nm(ahead)} está a ${s1(snap.ga)} à frente. Você está chegando, ${rate(-r)} por volta.${snap.ga < 1 ? ' Asa móvel liberada, ataque!' : ''}`, { key: 'gap', prio: 1 });
+            else if (r > 0.1) this.say(`${nm(ahead)} está a ${s1(snap.ga)} à frente e se afastando, ${rate(r)} por volta. Precisamos de mais ritmo.`, { key: 'gap', prio: 1 });
+            else this.say(`${nm(ahead)} a ${s1(snap.ga)} à frente, ritmo igual.`, { key: 'gap', prio: 1 });
+            return;
+        }
+        if (behind && snap.gb != null && prev.behind === snap.behind && snap.gb < 4) {
+            const r = per(snap.gb - prev.gb);
+            this.lastGapSide = 'tras';
+            this.say(r > 0.1 ? `${nm(behind)} a ${s1(snap.gb)} atrás, você está abrindo ${rate(r)} por volta.` : `${nm(behind)} a ${s1(snap.gb)} atrás, mantendo a distância.`, { key: 'gap', prio: 1 });
         }
     }
 
