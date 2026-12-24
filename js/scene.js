@@ -96,7 +96,8 @@ export function buildWorld(track, renderer, settings) {
     // faixa dos boxes (autódromos): asfalto do lado dos boxes, da entrada (antes da linha) até a saída
     if (!track.street) {
         const L = track.length, inPit = (i) => { const s = i * 2; return s > L - 340 || s < 430; };
-        const pa = -(half + 3.4), pb = -(half + 10.6);
+        // borda da esquerda primeiro (face para cima), dos dois lados
+        const ps = track.pitSide, e1 = ps * (half + 3.4), e2 = ps * (half + 10.6), pa = Math.max(e1, e2), pb = Math.min(e1, e2);
         const pit = new THREE.Mesh(ribbon(track, pa, pb, { filter: inPit, vScale: 12, uWidth: 1.2, yA: 0.015, yB: 0.015 }), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.92, color: 0xd8d8d8 }));
         pit.receiveShadow = true; scene.add(pit);
         const lines = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
@@ -118,7 +119,7 @@ export function buildWorld(track, renderer, settings) {
             put(mark, s, P.boxLat, 0.03);
             if (track.street) return;   // no circuito de rua não há espaço para garagens
             // garagem: fundo, paredes, teto e placa com o nome da equipe, aberta para a faixa
-            const g = new THREE.Group(), depth = 5, wid = P.boxGap - 1, base = P.boxLat - 2.4;
+            const g = new THREE.Group(), depth = 5, wid = P.boxGap - 1, base = P.boxLat + P.side * 2.4;
             const back = new THREE.Mesh(new THREE.BoxGeometry(wid, 4, 0.3), dark); back.position.set(0, 2, -depth); g.add(back);
             for (const sx of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, depth), dark); w.position.set(sx * wid / 2, 2, -depth / 2); g.add(w); }
             const roof = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.4, 0.3, depth + 0.6), dark); roof.position.set(0, 4.1, -depth / 2 + 0.3); g.add(roof);
@@ -126,10 +127,10 @@ export function buildWorld(track, renderer, settings) {
             const stripe = new THREE.Mesh(new THREE.BoxGeometry(wid - 0.2, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: acc })); stripe.position.set(0, 1.0, -depth + 0.2); g.add(stripe);
             const sign = canvasTex(512, 96, (x, w, h) => { x.fillStyle = team.paint; x.fillRect(0, 0, w, h); x.fillStyle = team.accent; x.fillRect(0, h - 12, w, 12); x.fillStyle = '#ffffff'; x.font = 'italic 800 56px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(team.name.toUpperCase(), w / 2, h / 2 - 4); }, false);
             const sm = new THREE.Mesh(new THREE.PlaneGeometry(wid - 0.4, 1.0), new THREE.MeshBasicMaterial({ map: sign })); sm.position.set(0, 3.5, 0.32); g.add(sm);
-            // a garagem fica de frente para a faixa (do lado direito da pista)
+            // a garagem fica de frente para a faixa (do lado dos boxes)
             const i = ((Math.round(s / 2) % track.n) + track.n) % track.n;
             g.position.set(track.x[i] + track.leftX(i) * base, track.y[i], track.z[i] + track.leftZ(i) * base);
-            g.rotation.y = track.heading[i] + Math.PI / 2;   // aberta para a faixa, fundo longe da pista
+            g.rotation.y = track.heading[i] - P.side * Math.PI / 2;   // aberta para a faixa, fundo longe da pista
             g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
             scene.add(g);
         });
@@ -149,10 +150,11 @@ export function buildWorld(track, renderer, settings) {
     // oval: asfalto até o muro de fora, e do lado de dentro uma faixa de asfalto (o "apron") com linha azul
     if (track.oval) {
         const apronM = new THREE.MeshStandardMaterial({ color: 0x55595f, roughness: 0.95 });
-        const gapOut = (track.def.wallGap ?? 2) + 0.2, gapIn = (track.def.wallRight ?? 8) + 0.2;
-        scene.add(new THREE.Mesh(ribbon(track, half + gapOut, half, { yA: 0.02, yB: 0.02 }), apronM));   // borda da esquerda primeiro (face para cima)
-        scene.add(new THREE.Mesh(ribbon(track, -half, -(half + gapIn), { yA: 0.02, yB: 0.02 }), apronM));
-        scene.add(new THREE.Mesh(ribbon(track, -(half + 0.3), -(half + 0.6), { yA: 0.03, yB: 0.03 }), new THREE.MeshStandardMaterial({ color: 0x2b63c9, roughness: 0.6 })));
+        const gapOut = (track.def.wallGap ?? 2) + 0.2, gapIn = (track.def.wallInside ?? 8) + 0.2, ins = track.pitSide;   // ins: lado de dentro
+        const strip = (a, b, y, m) => scene.add(new THREE.Mesh(ribbon(track, Math.max(a, b), Math.min(a, b), { yA: y, yB: y }), m));   // borda da esquerda primeiro (face para cima)
+        strip(-ins * half, -ins * (half + gapOut), 0.02, apronM);
+        strip(ins * half, ins * (half + gapIn), 0.02, apronM);
+        strip(ins * (half + 0.3), ins * (half + 0.6), 0.03, new THREE.MeshStandardMaterial({ color: 0x2b63c9, roughness: 0.6 }));
     }
     // chão plano e único em volta de tudo (as faixas de grama inclinadas se dobravam nas curvas)
     const street = track.street;

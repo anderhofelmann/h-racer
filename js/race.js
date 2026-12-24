@@ -8,9 +8,10 @@ import { AIDriver, DRIVERS, TEAMS, collideCars } from './ai.js';
 // faixa dos boxes: faixa de passagem + área de trabalho com uma vaga por equipe (ordem da temporada passada)
 export function pitLaneOf(track) {
     const L = track.length, w = track.def.width, street = track.street;
-    const lat = street ? -(w / 2 - 1.6) : -(w / 2 + 7);
+    const ps = track.pitSide ?? -1;   // lado dos boxes
+    const lat = ps * (street ? w / 2 - 1.6 : w / 2 + 7);
     return {
-        lat, boxLat: street ? lat : lat - 3.4, entry: L - 330, lane: L - 220, laneEnd: 300, exit: 420, speed: 22.2,
+        lat, boxLat: street ? lat : lat + ps * 3.4, side: ps, entry: L - 330, lane: L - 220, laneEnd: 300, exit: 420, speed: 22.2,
         boxStart: 40, boxGap: street ? 13 : 15,
         // vaga da equipe: a campeã fica na primeira
         boxOf(team) { return this.boxStart + ((TEAMS[team].lastRank || team + 1) - 1) * this.boxGap; },

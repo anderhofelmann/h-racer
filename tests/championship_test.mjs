@@ -25,8 +25,8 @@ for (const id of season.tracks) {
 }
 const ds = driverStandings(season), ts = teamStandings(season);
 const total = ds.reduce((s, r) => s + r.points, 0);
-check(season.done && season.round === 3, 'temporada termina depois das 3 etapas');
-check(total === 3 * (101 + 1) || total === 3 * 101 + 2 || total >= 3 * 101, `pontos distribuídos: ${total} (101 por corrida + volta mais rápida)`);
+check(season.done && season.round === season.tracks.length, `temporada termina depois das ${season.tracks.length} etapas`);
+check(total >= season.tracks.length * 101, `pontos distribuídos: ${total} (101 por corrida + volta mais rápida)`);
 check(ds[0].points >= ds[1].points && ts[0].points >= ts[1].points, `campeão: ${ds[0].driver.name} (${ds[0].points} pts) · equipe: ${ts[0].team.name} (${ts[0].points} pts)`);
 check(gridOrder(season)[0] === ds[0].short, 'depois da 1ª etapa, o líder larga na pole');
 console.log(fails ? `\n${fails} TESTE(S) FALHARAM` : '\nTodos os testes passaram.');

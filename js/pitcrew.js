@@ -25,7 +25,7 @@ export class PitCrews {
                 for (const sx of [1, -1]) { const a = new THREE.Mesh(armG, accM); a.position.set(sx * 0.27, 0.92, 0.05); a.rotation.x = -0.4; g.add(a); }
                 const h = new THREE.Mesh(headG, helmetM); h.position.y = 1.36; h.castShadow = true; g.add(h);
                 // posição de espera: fila na frente da garagem
-                const idle = this.at(box - 5 + k * 1.4, this.P.boxLat - 2.6);
+                const idle = this.at(box - 5 + k * 1.4, this.P.boxLat + this.P.side * 2.6);
                 g.position.copy(idle); scene.add(g);
                 figs.push({ g, idle, cur: idle.clone(), phase: Math.random() * 6 });
             }
