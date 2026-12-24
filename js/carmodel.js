@@ -465,6 +465,7 @@ export function createCar(opts = {}) {
             // suspensão torta: a roda inclina; pneu furado: amassado embaixo
             wheels.forEach((w, i) => {
                 const side = i % 2 === 0 ? 1 : -1, sd = D.susp[i] || 0, flat = D.flat[i];
+                w.off = !!(D.wheelOff && D.wheelOff[i]); if (w.off) w.pivot.visible = false;   // roda solta
                 w.pivot.rotation.z = side * sd * 0.32;
                 w.pivot.scale.y = flat ? 0.8 : 0.965;
                 w.pivot.position.y = SPEC.wheelR * (flat ? 0.8 : 0.965) + 0.012 - sd * 0.04;

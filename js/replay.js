@@ -22,7 +22,8 @@ export class ReplayRecorder {
             f[o] = c.x; f[o + 1] = c.z; f[o + 2] = c.yaw; f[o + 3] = c.steerAngle; f[o + 4] = c.kmh; f[o + 5] = e.idx; f[o + 6] = c.rpm;
             const d = c.dmg;
             f[o + 7] = d.front; f[o + 8] = d.rear; f[o + 9] = d.susp[0]; f[o + 10] = d.susp[1]; f[o + 11] = d.susp[2]; f[o + 12] = d.susp[3];
-            f[o + 13] = d.flat.reduce((b, x, k) => b | (x ? 1 << k : 0), 0) + ((d.frontSide || 0) < 0 ? 16 : 0) + Math.max(0, COMP.indexOf(c.compound)) * 32;
+            f[o + 13] = d.flat.reduce((b, x, k) => b | (x ? 1 << k : 0), 0) + ((d.frontSide || 0) < 0 ? 16 : 0) + Math.max(0, COMP.indexOf(c.compound)) * 32
+                + (d.wheelOff || []).reduce((b, x, k) => b | (x ? 128 << k : 0), 0);   // rodas soltas
         });
         this.frames.push(f);
     }
@@ -36,7 +37,7 @@ export class ReplayRecorder {
         while (dy < -Math.PI) dy += 2 * Math.PI;
         const L = (j) => A[o + j] + (B[o + j] - A[o + j]) * a;
         const bits = A[o + 13] | 0;
-        const dmg = { front: A[o + 7], rear: A[o + 8], susp: [A[o + 9], A[o + 10], A[o + 11], A[o + 12]], flat: [0, 1, 2, 3].map((k) => !!(bits & (1 << k))), frontSide: bits & 16 ? -1 : 1 };
+        const dmg = { front: A[o + 7], rear: A[o + 8], susp: [A[o + 9], A[o + 10], A[o + 11], A[o + 12]], flat: [0, 1, 2, 3].map((k) => !!(bits & (1 << k))), frontSide: bits & 16 ? -1 : 1, wheelOff: [0, 1, 2, 3].map((k) => !!(bits & (128 << k))) };
         return { x: L(0), z: L(1), yaw: A[o + 2] + dy * a, steerAngle: L(3), kmh: L(4), idx: Math.round(a < 0.5 ? A[o + 5] : B[o + 5]), rpm: L(6), dmg, compound: COMP[(bits >> 5) & 3] };
     }
 }

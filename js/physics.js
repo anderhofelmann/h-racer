@@ -83,7 +83,7 @@ export class Car {
     constructor(opts = {}) {
         this.s = applySetup(opts.setup);
         // danos por peça (0 inteira … 1 destruída): asas, suspensão de cada roda, pneu furado e motor
-        this.dmg = { front: 0, rear: 0, susp: [0, 0, 0, 0], flat: [false, false, false, false], engine: 0 };
+        this.dmg = { front: 0, rear: 0, susp: [0, 0, 0, 0], flat: [false, false, false, false], engine: 0, wheelOff: [false, false, false, false], suspRun: [0, 0, 0, 0] };
         this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
         this.fuel = opts.fuel ?? SPEC.fuelStart;
         this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
@@ -94,7 +94,7 @@ export class Car {
     get damage() { return this.dmg.front; }
     set damage(v) { this.dmg.front = v; }
     // conserto nos boxes: asas e suspensão (o motor não tem conserto durante a corrida)
-    repair() { const d = this.dmg; d.front = 0; d.rear = 0; d.susp = [0, 0, 0, 0]; d.frontSide = 0; }
+    repair() { const d = this.dmg; d.front = 0; d.rear = 0; d.susp = [0, 0, 0, 0]; d.frontSide = 0; d.wheelOff = [false, false, false, false]; d.suspRun = [0, 0, 0, 0]; }
     // pneus novos (parada nos boxes): frios e sem desgaste
     changeTires(compound) {
         this.compound = compound;
@@ -263,7 +263,8 @@ export class Car {
             t.alpha = alpha;
             const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1)   // env.grip: pista molhada
                 * (this.dmg.flat[i] ? 0.35 : 1) * (1 - 0.3 * this.dmg.susp[i])   // pneu furado / suspensão torta
-                * (i >= 2 && this.spinOutT > 0 ? 0.3 : 1);   // erro do piloto: a traseira escapa
+                * (i >= 2 && this.spinOutT > 0 ? 0.3 : 1)   // erro do piloto: a traseira escapa
+                * (this.dmg.wheelOff[i] ? 0.05 : 1);   // roda solta: o canto arrasta no chão
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
             const Ba = s.pacB * (front ? 1 : 3.0) * alpha;   // pneus traseiros (mais largos) bem mais rígidos de lado: a traseira acompanha a trajetória e o carro gira em volta dela
@@ -316,7 +317,13 @@ export class Car {
         const vdir = v > 0.01 ? [this.vx / v, this.vy / v] : [0, 0];
         Fx -= drag * vdir[0]; Fy -= drag * vdir[1];
         Fx -= m * G * clamp(env.slope || 0, -0.3, 0.3);
-        Fy -= m * G * Math.sin(bank);   // gravidade descendo a inclinação (esquerda alta → empurra para a direita)
+        Fy -= m * G * Math.sin(bank);
+        // roda solta: o canto arrasta no asfalto (freia e puxa para aquele lado)
+        this.dmg.wheelOff.forEach((off, i) => {
+            if (!off || v < 1) return;
+            const fr = 0.35 * m * G * 0.25 * Math.sign(this.vx);
+            Fx -= fr; Mz += fr * (i % 2 === 0 ? 1 : -1) * (i < 2 ? s.trackF : s.trackR) / 2;
+        });   // gravidade descendo a inclinação (esquerda alta → empurra para a direita)
         let axB = Fx / m + this.r * this.vy;
         let ayB = Fy / m - this.r * this.vx;
         this.vx += axB * dt; this.vy += ayB * dt;

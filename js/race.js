@@ -213,6 +213,13 @@ export class Race {
         for (const e of ents) {
             if (e.out) continue;   // carro destruído: sem avisos de peça
             const d = e.car.dmg, lastE = e.lastEngine || 0;
+            // suspensão quebrada: insistindo por 2 km, a roda se solta
+            if (!e.pit) for (let w = 0; w < 4; w++) {
+                if (d.susp[w] < 0.9 || d.wheelOff[w]) continue;
+                const before = d.suspRun[w]; d.suspRun[w] += e.car.speed * DT;
+                if (before < 1000 && d.suspRun[w] >= 1000) this.events.push({ type: 'roda-aviso', entity: e, wheel: w });
+                if (d.suspRun[w] >= 2000) { d.wheelOff[w] = true; this.events.push({ type: 'roda-solta', entity: e, wheel: w }); }
+            }
             const stp = e.isPlayer ? 10 : 4;   // o jogador é avisado a cada 10% de dano no motor
             if (Math.floor(d.engine * stp) > Math.floor(lastE * stp)) this.events.push({ type: 'dano', entity: e, part: 'motor', damage: d.engine });
             e.lastEngine = d.engine;

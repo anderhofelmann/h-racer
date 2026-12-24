@@ -205,6 +205,8 @@ export class Engineer {
                     this.say(`Bandeira amarela! Acidente forte com ${ev.entity.driver.name}${ahead < 900 ? ', logo à frente' : ''}. Tire o pé no trecho e cuidado com os destroços e o resgate na pista.`, { key: 'acidente', cooldown: 6, prio: 3 });
                 }
                 break;
+            case 'roda-aviso': if (me) this.say(`${this.name}, a suspensão quebrada não vai aguentar muito. Se continuar, a roda vai soltar. Box, aperte B!`, { key: 'roda', cooldown: 10, prio: 3 }); break;
+            case 'roda-solta': if (me) this.say('Perdemos a roda! O carro vai ficar muito instável. Devagar até o box, sem forçar.', { prio: 3 }); else this.say(`${ev.entity.driver.name} perdeu uma roda, cuidado com a roda solta na pista!`, { key: 'roda-ai', cooldown: 8, prio: 2 }); break;
             case 'quebra': if (!me) this.say(`${ev.entity.driver.name} está com problema de ${ev.reason}, perdendo muito ritmo.${ev.entity.pos > p.pos ? '' : ' Pode ser a nossa chance de ganhar posição.'}`, { key: 'quebra', cooldown: 8, prio: 2 }); break;
             case 'abandono': if (!me) this.say(`${ev.entity.driver.name} abandonou: ${ev.reason}. Encostou fora da pista, cuidado ao passar.`, { key: 'abandono', cooldown: 8, prio: 2 }); break;
             case 'rodada': if (!me) { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; if (ds < 700) this.say(`${ev.entity.driver.name} rodou logo à frente, atenção!`, { key: 'rodada', cooldown: 6, prio: 3 }); } break;

@@ -1,7 +1,7 @@
 // H-Racer — jogo: telas, loop, câmeras, painel e corrida
 // Copyright (C) 2026 Anderson Höfelmann — GPL-3.0-or-later
 import * as THREE from './vendor/three.module.min.js';
-import { DT, COMPOUNDS, applySetup, SETUP_DEFAULT } from './physics.js';
+import { DT, COMPOUNDS, applySetup, SETUP_DEFAULT, SPEC } from './physics.js';
 import { Track, TRACKS } from './track.js';
 import { buildWorld, applyAtmosphere } from './scene.js';
 import { createCar } from './carmodel.js';
@@ -243,6 +243,8 @@ function handleEvents() {
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
         else if (ev.type === 'acidente') crashEvent(ev);
+        else if (ev.type === 'roda-solta') looseWheel(ev);
+        else if (ev.type === 'roda-aviso' && ev.entity.isPlayer) toast('A SUSPENSÃO NÃO VAI AGUENTAR · vá para os boxes (B) antes que a roda se solte', 5);
         else if (ev.type === 'quebra') toast(ev.entity.driver.name + ' com problema de ' + ev.reason + ', perdendo ritmo', 4);
         else if (ev.type === 'abandono') toast('ABANDONO · ' + ev.entity.driver.name + ' (' + ev.reason + ')', 4);
         else if (ev.type === 'rodada' && ev.entity !== race.player) { const c = ev.entity.car, p = race.player.car; if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < 400 * 400) toast(ev.entity.driver.name + ' rodou!', 3); }
@@ -373,7 +375,7 @@ function updateHud() {
     const D = car.dmg, WN = ['DE', 'DD', 'TE', 'TD'], parts = [];
     if (D.front > 0.04) parts.push('ASA DIANT. ' + Math.round(D.front * 100) + '%');
     if (D.rear > 0.04) parts.push('ASA TRAS. ' + Math.round(D.rear * 100) + '%');
-    D.susp.forEach((v, i) => { if (v > 0.04) parts.push('SUSP. ' + WN[i]); });
+    D.susp.forEach((v, i) => { if (D.wheelOff && D.wheelOff[i]) parts.push('RODA SOLTA ' + WN[i]); else if (v > 0.04) parts.push('SUSP. ' + WN[i] + (v >= 0.9 ? ' QUEBRADA' : '')); });
     D.flat.forEach((f, i) => { if (f) parts.push('FURO ' + WN[i]); });
     if (D.engine > 0.04) parts.push('MOTOR ' + Math.round(D.engine * 100) + '%');
     if ((car.engStress || 0) > 0.6) parts.push('MOTOR QUENTE · ALIVIE O GIRO');
@@ -998,7 +1000,7 @@ function replayFrame(dt) {
         // acidente grave: antes do instante do acidente o carro está inteiro; depois, capota, perde rodas e some
         // quando o resgate termina (uns 25 s depois)
         const m = e.model; m.root.rotation.x = 0; m.root.visible = true;
-        if (m.wheels && !m.lowOn) m.wheels.forEach((w) => { w.pivot.visible = true; });
+        if (m.wheels && !m.lowOn) m.wheels.forEach((w) => { w.pivot.visible = !w.off; });
         if (e.crash && e.crashRecT != null && rp.t >= e.crashRecT) { const tc = rp.t - e.crashRecT; if (tc > 25) m.root.visible = false; else crashVisual(e, m, tc); }
     });
     const f = rec.at(rp.focus, rp.t), fy = track.heightAt(f.idx, track.nearest(f.x, f.z, f.idx).lat);
@@ -1033,6 +1035,32 @@ function replayFrame(dt) {
     setText($('rpTempo'), fmt(rp.t).replace(/,\d+$/, '') + ' / ' + fmt(rec.duration).replace(/,\d+$/, ''));
     sound.update({ rpm: f.rpm, speed: f.kmh / 3.6, kmh: f.kmh, gear: 5, tires: [], drs: false }, rp.playing ? 0.3 : 0, !rp.playing);
     renderer.render(scene, camera);
+}
+
+// ── roda que se solta: sai rolando e quicando ──
+const looseWheels = [];
+function looseWheel(ev) {
+    const e = ev.entity, c = e.car, w = ev.wheel, [fx, fz] = c.forward(), [lx, lz] = c.left();
+    const side = w % 2 === 0 ? 1 : -1, lon = w < 2 ? SPEC.a : -SPEC.b;
+    const geo = new THREE.CylinderGeometry(SPEC.wheelR, SPEC.wheelR, 0.38, 18); geo.rotateZ(Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.85 }));
+    mesh.castShadow = true;
+    mesh.position.set(c.x + fx * lon + lx * side * 0.8, track.y[e.idx] + SPEC.wheelR, c.z + fz * lon + lz * side * 0.8);
+    mesh.rotation.y = c.yaw; scene.add(mesh);
+    const [wx, wz] = c.worldVel();
+    looseWheels.push({ mesh, vx: wx * 0.9 + lx * side * 6, vy: 4, vz: wz * 0.9 + lz * side * 6, spin: c.speed / SPEC.wheelR, t: 0 });
+    for (let k = 0; k < 20; k++) st.fx.emit(mesh.position.x, mesh.position.y, mesh.position.z, (Math.random() - 0.5) * 6, 1 + Math.random() * 3, (Math.random() - 0.5) * 6, 1, 0.75, 0.3, 1, 0.06, 0.5, 0);
+    if (e.isPlayer) { toast('PERDEMOS A RODA! · o carro está muito instável, vá para os boxes (B)', 5); input.rumble(1, 1, 500); }
+    else toast(e.driver.name + ' perdeu uma roda!', 4);
+}
+function updateLooseWheels(dt) {
+    for (let k = looseWheels.length - 1; k >= 0; k--) {
+        const w = looseWheels[k]; w.t += dt;
+        w.vy -= 9.8 * dt; w.mesh.position.x += w.vx * dt; w.mesh.position.y += w.vy * dt; w.mesh.position.z += w.vz * dt;
+        if (w.mesh.position.y < SPEC.wheelR) { w.mesh.position.y = SPEC.wheelR; w.vy = Math.abs(w.vy) * 0.45; w.vx *= 0.9; w.vz *= 0.9; }
+        w.mesh.rotateX(w.spin * dt); w.spin *= 0.995;
+        if (w.t > 7) { scene.remove(w.mesh); looseWheels.splice(k, 1); }
+    }
 }
 
 // ── acidente grave: destroços, fumaça, resgate e aviso ao piloto ──
@@ -1088,7 +1116,7 @@ function pitVisual(e, model) {
     const off = stopped && u > 0.2 && u < 0.62;
     if (!model.wheels) return;
     model.root.position.y += stopped ? 0.05 : 0;
-    if (!model.lowOn) model.wheels.forEach((w) => { w.pivot.visible = !off; });
+    if (!model.lowOn) model.wheels.forEach((w) => { w.pivot.visible = !off && !w.off; });
 }
 
 // altura e inclinação do carro sobre a pista (curvas inclinadas)
@@ -1197,6 +1225,7 @@ function frame(now) {
     // nos boxes: equipe trabalhando, carro no macaco e rodas saindo e voltando
     if (st.crews && st.race) st.crews.update(dt, st.race.entities);
     if (st.rescue && st.screen === 'play') st.rescue.update(dt);
+    if (st.screen === 'play') updateLooseWheels(dt);
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
         const qt = onTrack(e.idx, e.lat, q.yaw);

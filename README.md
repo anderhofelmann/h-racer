@@ -156,7 +156,7 @@ Nos autódromos, as curvas mais fortes têm até 4° de inclinação, com o lado
 
 - **Asa dianteira** (batida de frente): cai aos poucos, um lado e depois o outro; o carro sai de frente.
 - **Asa traseira** (batida por trás): some o flap e depois as placas; menos pressão atrás e, quebrada, sem asa móvel.
-- **Suspensão** (batida de lado, em outro carro ou no muro): a roda fica torta e o carro puxa para aquele lado.
+- **Suspensão** (batida de lado, em outro carro ou no muro): a roda fica torta e o carro puxa para aquele lado. Com a suspensão **quebrada**, o rádio avisa depois de 1 km que ela não vai aguentar; insistindo por 2 km, **a roda se solta**, sai rolando pela pista e aquele canto arrasta no chão, deixando o carro muito instável até o box trocar roda e suspensão.
 - **Pneu furado**: em batida lateral forte ou com o pneu no fim da vida; o pneu amassa e quase não segura.
 - **Motor**: estraga com giro muito alto (no câmbio manual, muito tempo no limitador); perde potência e solta fumaça. O câmbio recusa a redução que levaria o motor muito além do limite. Não tem conserto durante a corrida.
 - Nos boxes a equipe troca as asas e conserta a suspensão (a parada fica mais longa); os adversários danificados tiram o pé e vão para os boxes.
