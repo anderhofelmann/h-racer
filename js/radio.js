@@ -190,9 +190,19 @@ export class Engineer {
                     'asa-traseira': ev.damage > 0.5 ? `A asa traseira está quebrada, ${this.name}. Sem asa móvel e a traseira vai escapar. Recomendo o box.` : 'Batida na traseira, a asa traseira está danificada. Cuidado nas saídas de curva.',
                     'suspensao': `Dano na suspensão ${WN[ev.wheel]}. O carro vai puxar para um lado. Dá para consertar no box, mas a parada fica mais longa.`,
                     'furo': `Pneu furado, ${WN[ev.wheel]}! Box, box, aperte B e volte devagar.`,
-                    'motor': ev.damage > 0.6 ? `${this.name}, o motor está muito danificado. Alivie o giro, troque de marcha mais cedo.` : 'Estamos vendo dano no motor por giro alto. Troque de marcha antes do limite.',
+                    'motor': ev.damage > 0.6 ? `${this.name}, o motor está muito danificado, perdemos bastante potência. Temos que poupar até o fim: alivie no fim das retas e não encoste no limitador.`
+                        : ev.damage > 0.3 ? `O motor continua perdendo rendimento, ${this.name}, já são ${Math.round(ev.damage * 100)} por cento de dano. Poupe o giro, senão não chegamos ao fim.`
+                        : 'Estamos vendo desgaste no motor por giro alto. Ele já perdeu um pouco de potência. Troque de marcha antes do limite.',
                 }[ev.part || 'asa'];
                 this.say(txt, { key: 'dano-' + (ev.part || 'asa'), cooldown: 8, prio: 3 });
+            } break;
+            case 'motor-esforco': if (me) {
+                const manual = !race.player.car.assists.autoGear, oval = this.c.track && this.c.track.oval;
+                const dica = manual ? 'Troque de marcha uns quinhentos giros antes do limite' : oval ? 'Use o vácuo dos carros da frente e alivie um pouco no fim das retas' : 'Tire um pouco o pé no fim das retas, antes da frenagem';
+                const txt = ev.level === 2 ? `${this.name}, o motor está no limite! Assim ele vai perder potência. ${dica}, agora.`
+                    : ev.level === 1 ? `${this.name}, você está forçando muito o motor, a temperatura está subindo. ${dica}.`
+                    : 'Boa, o motor esfriou. Pode voltar ao ritmo normal, só não fique encostado no limitador.';
+                this.say(txt, { key: 'motor-esforco', cooldown: ev.level === 0 ? 30 : 15, prio: ev.level === 2 ? 3 : 2 });
             } break;
             case 'aviso': if (me) this.say(ev.n >= 2 ? `Cuidado com os limites de pista, ${this.name}. Mais um aviso e vem punição.` : 'Aviso de limite de pista. Mantenha as quatro rodas dentro.', { key: 'aviso', cooldown: 10, prio: 2 }); break;
             case 'punicao': if (me) this.say(`Punição de cinco segundos por limites de pista. Temos que abrir esse tempo na frente.`, { prio: 3 }); break;

@@ -57,6 +57,7 @@ export class Race {
             else if (opts.autopilot) { e.ai = new AIDriver(e, track, 'dificil'); e.ai.pace = 0.97; e.ai.reaction = 0.15; } // piloto automático (testes)
         });
         this.player = this.entities.find((e) => e.isPlayer);
+        if (this.player && !this.opts.autopilot) this.player.car.engineWear = this.opts.damage !== false;   // desgaste do motor por giro alto (com danos ligados)
         // chuva: menos aderência para todos (os adversários também tiram o pé)
         this.weather = opts.weather || 'seco';
         this.grip = this.weather === 'chuva' ? 0.74 : 1;
@@ -172,10 +173,18 @@ export class Race {
             if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7, wa); this.hurt(ents[b], v, 7, wb); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
+        // esforço do motor do jogador: avisos pelo rádio quando passa dos limites
+        { const pc = this.player.car, sv = pc.engStress || 0, ls = this.lastStress || 0;
+          if (sv > 0.45 && ls <= 0.45) this.events.push({ type: 'motor-esforco', level: 1, entity: this.player });
+          if (sv > 0.75 && ls <= 0.75) this.events.push({ type: 'motor-esforco', level: 2, entity: this.player });
+          if (sv < 0.25 && ls >= 0.25 && this.stressWarned) this.events.push({ type: 'motor-esforco', level: 0, entity: this.player });
+          if (sv > 0.45) this.stressWarned = true; else if (sv < 0.25) this.stressWarned = false;
+          this.lastStress = sv; }
         // avisos de motor estragando e de pneu que furou sozinho (gasto)
         for (const e of ents) {
             const d = e.car.dmg, lastE = e.lastEngine || 0;
-            if (Math.floor(d.engine * 4) > Math.floor(lastE * 4)) this.events.push({ type: 'dano', entity: e, part: 'motor', damage: d.engine });
+            const stp = e.isPlayer ? 10 : 4;   // o jogador é avisado a cada 10% de dano no motor
+            if (Math.floor(d.engine * stp) > Math.floor(lastE * stp)) this.events.push({ type: 'dano', entity: e, part: 'motor', damage: d.engine });
             e.lastEngine = d.engine;
             const fl = d.flat.map(Boolean).join();
             if (e.lastFlat && fl !== e.lastFlat) d.flat.forEach((f, i) => { if (f && e.lastFlat.split(',')[i] === 'false') this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: i, damage: 1 }); });

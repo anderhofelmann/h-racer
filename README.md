@@ -111,6 +111,23 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Conta do jogador
+
+O jogo abre numa tela de **entrar ou cadastrar** (nome, e-mail e senha), como os outros jogos. Depois de entrar, ficam guardados na conta, e não só no navegador:
+
+- ajustes, equipe (cores, capacete, número e patrocinadores) e acertos do carro;
+- o campeonato em andamento;
+- os recordes de cada pista, com o carro fantasma;
+- as estatísticas: corridas, vitórias, pódios, poles, voltas mais rápidas, títulos, pontos e quilômetros, por pista. Elas aparecem em **Seu perfil**, no menu, onde também fica o botão de sair.
+
+Entrando de outro aparelho, tudo volta como estava. Se já havia progresso no navegador antes de existir a conta, ele é levado para a conta no primeiro login. O ranking online só aceita tempos de quem está logado e mostra o nome da conta (primeiro nome e inicial do sobrenome).
+
+Contas e sessões ficam em `data/users` e `data/sessions`, protegidas pelo `data/.htaccess`, e o `atualizador.php` nunca mexe nelas. A pasta `data` precisa aceitar gravação (permissão 755 ou 775). O login com Google também está pronto: basta criar `data/config.json` com `{"google_client_id": "..."}`.
+
+### Desgaste do motor
+
+Ficar muito tempo encostado no limitador com o pé no fundo esquenta o motor (no câmbio manual, ou quando o vácuo leva o giro além do normal). A equipe avisa pelo rádio quando o motor começa a sofrer e quando chega no limite, com dicas (trocar de marcha antes, aliviar no fim das retas, usar o vácuo), e o painel mostra **MOTOR QUENTE**. Se o abuso continua, o motor vai perdendo potência aos poucos, e o rádio avisa a cada 10% de dano. Pilotando normalmente, com troca no ponto certo, o motor não sofre.
+
 ### Oval do Planalto
 
 Oval de 4 km, no sentido anti-horário, com duas retas longas, duas curtas e quatro curvas para a esquerda com 10° de inclinação (só nas curvas; as retas são planas). Dá para fazer a volta toda de pé no fundo (média perto de 330 km/h): a disputa é no vácuo, desviando dos adversários e do muro de fora, que fica logo depois da pista. Do lado de dentro, no centro do oval, ficam os boxes; depois da linha azul há brita, que não faz o carro rodar, mas freia bastante (cerca de 20 km/h em 2 s a 300 km/h) para punir quem corta por dentro.

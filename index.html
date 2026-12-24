@@ -7,7 +7,7 @@
 <meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=4">
+<link rel="stylesheet" href="css/estilo.css?v=6">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0D1016">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,6 +22,28 @@
 <!-- carregando -->
 <div id="carregando" class="cheia"><div class="marca grande"><span class="logo">H</span><span>H-RACER</span></div><p>Montando a pista…</p></div>
 
+<!-- entrar / cadastrar -->
+<section id="conta" class="cheia escondido" aria-label="Entrar ou cadastrar">
+  <div class="conta-cartao cartao">
+    <div class="marca grande"><span class="logo">H</span><span>H-RACER</span></div>
+    <p class="cinza">Simulador de fórmula com física realista. Entre para guardar seus recordes, campeonato, equipe e ajustes em qualquer aparelho.</p>
+    <div class="conta-abas" role="tablist"><button id="ctTabEntrar" class="ativo" type="button" role="tab">Entrar</button><button id="ctTabCadastrar" type="button" role="tab">Cadastrar</button></div>
+    <form id="ctForm" autocomplete="on" novalidate>
+      <label id="ctNomeL" class="escondido">Nome<input id="ctNome" type="text" autocomplete="name" maxlength="30" placeholder="Como quer ser chamado pela equipe"></label>
+      <label>E-mail<input id="ctEmail" type="email" autocomplete="email" inputmode="email" placeholder="voce@exemplo.com"></label>
+      <label>Senha<span class="conta-senha"><input id="ctSenha" type="password" autocomplete="current-password" placeholder="mínimo 6 caracteres"><button id="ctOlho" type="button" aria-label="Mostrar senha">Mostrar</button></span></label>
+      <div id="ctErro" class="conta-erro escondido" role="alert"></div>
+      <button id="ctIr" class="principal" type="submit">Entrar</button>
+    </form>
+    <div id="ctGoogle" class="escondido"><div class="conta-ou"><span>ou</span></div><div id="ctGoogleBtn"></div></div>
+  </div>
+</section>
+
+<!-- perfil do jogador -->
+<section id="perfil" class="cheia escuro escondido" aria-label="Seu perfil">
+  <div class="cartao perfil-cartao" id="perfilConteudo"></div>
+</section>
+
 <!-- menu inicial -->
 <section id="menu" class="cheia escondido" aria-label="Menu principal">
   <div class="menu-fundo"></div>
@@ -30,10 +52,11 @@
     <button class="item" data-acao="treino"><span><b>Treino livre</b><small>Ande à vontade e conheça a pista</small></span></button>
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
     <button class="item" data-acao="corrida"><span><b>Corrida</b><small>Largada parada contra até 19 adversários</small></span></button>
-    <button class="item" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span></button>
+    <button class="item" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada em todas as pistas, com pontos</small></span></button>
     <button class="item" data-acao="garagem"><span><b>Sua equipe</b><small>Cores do carro, capacete, número e patrocinadores</small></span></button>
     <button class="item" data-acao="acerto"><span><b>Acerto do carro</b><small>Asa, freio e marchas para cada pista</small></span></button>
     <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
+    <button class="item" data-acao="perfil"><span><b id="perfilNomeMenu">Seu perfil</b><small>Estatísticas, conquistas e sair da conta</small></span></button>
   </nav>
   <aside class="cartao pista">
     <div class="linha"><span class="rotulo">PISTA</span><span class="azul" id="pistaNum">1 de 3</span></div>
@@ -256,6 +279,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=38"></script>
+<script type="module" src="js/conta.js?v=2"></script>
 </body>
 </html>

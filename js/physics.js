@@ -185,6 +185,15 @@ export class Car {
         // giro acima do limite (redução cedo demais no manual, limitador por muito tempo) estraga o motor
         if (rawRpm > s.rpmMax + 400) this.dmg.engine = Math.min(1, this.dmg.engine + (rawRpm - s.rpmMax - 400) * 6e-7);
         else if (rawRpm > s.rpmMax - 50 && (input.throttle || 0) > 0.9) this.dmg.engine = Math.min(1, this.dmg.engine + dt * 0.0016);
+        // esforço do motor (só no carro do jogador): sobe com muito tempo perto do limite de giro e pé no fundo,
+        // esfria quando o piloto alivia ou troca de marcha antes. Esforço alto por muito tempo desgasta o motor aos poucos.
+        if (this.engineWear) {
+            const hi = rawRpm / s.rpmMax, thr = input.throttle || 0;
+            // perto do limitador (95% → 98,5% do giro máximo) esquenta; abaixo disso esfria
+            const heat = thr > 0.8 ? clamp((hi - 0.95) / 0.035, 0, 1) * thr : 0;
+            this.engStress = clamp((this.engStress || 0) + dt * (heat * 0.024 - (1 - heat) * 0.012), 0, 1);
+            if (this.engStress > 0.6) this.dmg.engine = Math.min(1, this.dmg.engine + dt * 0.0016 * (this.engStress - 0.6) / 0.4);
+        }
         this.rpm = clamp(rawRpm, s.rpmIdle, s.rpmMax + 300);
 
         // ── asa móvel: abre só na zona, fecha ao frear ──

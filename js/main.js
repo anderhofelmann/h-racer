@@ -169,7 +169,7 @@ function startSession(mode, champ = false, keepWeather = false) {
     const p = st.race.player;
     st.camYaw = p.car.yaw; st.camPos.set(p.car.x, 2, p.car.z);
     rec.reset();
-    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null;
+    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null; st.statSent = false;
     world.racingLine.visible = !!settings.line;
     showScreen('play');
     $('hModo').textContent = (mode === 'relogio' ? 'Contra o relógio' : mode === 'corrida' ? 'Corrida' : 'Treino livre') + (st.weather === 'chuva' ? ' · chuva' : '');
@@ -368,6 +368,7 @@ function updateHud() {
     D.susp.forEach((v, i) => { if (v > 0.04) parts.push('SUSP. ' + WN[i]); });
     D.flat.forEach((f, i) => { if (f) parts.push('FURO ' + WN[i]); });
     if (D.engine > 0.04) parts.push('MOTOR ' + Math.round(D.engine * 100) + '%');
+    if ((car.engStress || 0) > 0.6) parts.push('MOTOR QUENTE · ALIVIE O GIRO');
     setText($('hDano'), parts.join(' · ')); $('hDano').classList.toggle('escondido', !parts.length);
     setText($('hBox'), boxTxt); $('hBox').classList.toggle('escondido', !boxTxt);
     car.tires.forEach((tr, i) => {
@@ -464,6 +465,15 @@ function showResults() {
         pts = addResult(st.champ, track.id, rows.map((e) => e.driver.short), fastestE && fastestE.driver.short);
         saveSeason(st.champ); st.champSaved = true; st.champPts = pts; st.qualiOrder = null;
     } else if (st.champ) pts = st.champPts;
+    // estatísticas da conta (uma vez por corrida)
+    if (!st.statSent && window.HR && (st.mode === 'corrida')) {
+        st.statSent = true;
+        const me = race.player, finished = me.finished || me.pos > 0;
+        let champion = false;
+        if (st.champ && st.champ.done) champion = driverStandings(st.champ)[0].short === 'VOC';
+        window.HR.result({ track: track.id, pos: finished ? me.pos : 0, field: rows.length, laps: race.opts.laps, points: pts ? (pts.VOC || 0) : 0,
+            pole: me.gridPos === 0, fastest: fastestE === me, season_done: !!(st.champ && st.champ.done), champion });
+    }
     $('resBotoesQuali').classList.add('escondido');
     $('resBotoes').classList.toggle('escondido', !!st.champ);
     $('resBotoesCamp').classList.toggle('escondido', !st.champ);
@@ -513,7 +523,7 @@ async function loadRanking() {
         const r = await fetch(RANK_URL + '?pista=' + encodeURIComponent(id), { cache: 'no-store' });
         const d = await r.json();
         if (id !== track.id || !Array.isArray(d.tempos)) return;
-        const me = (settings.playerName || '').toLowerCase();
+        const u = window.HR && window.HR.user, parts = u ? u.name.trim().split(/\s+/) : [], me = (parts[0] + (parts.length > 1 ? ' ' + parts[parts.length - 1][0] + '.' : '')).toLowerCase();
         box.querySelector('ol').innerHTML = d.tempos.length
             ? d.tempos.slice(0, 5).map((t) => `<li class="${t.nome.toLowerCase() === me ? 'voce' : ''}"><span>${t.nome.replace(/[<>&]/g, '')}</span><b>${fmt(t.tempo)}</b></li>`).join('')
             : '<li style="counter-increment:none"><span class="cinza">Ninguém ainda: faça o primeiro tempo no Contra o relógio</span></li>';
@@ -521,13 +531,10 @@ async function loadRanking() {
     } catch { box.classList.add('escondido'); }
 }
 async function submitRanking(time, splits) {
-    if (!settings.playerName || settings.playerName.trim().length < 2) {
-        if (!st.askedName) { st.askedName = true; setTimeout(() => toast('Coloque seu nome em Ajustes para entrar no ranking online', 4), 3500); }
-        return;
-    }
+    // o tempo vai com o nome da conta (o servidor só aceita de quem está logado)
+    if (!window.HR || !window.HR.user) return;
     try {
-        const r = await fetch(RANK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pista: track.id, nome: settings.playerName, tempo: time, setores: splits }) });
-        const d = await r.json();
+        const d = await window.HR.api('ranking.php', { pista: track.id, tempo: time, setores: splits });
         if (d.ok && d.melhorou) setTimeout(() => toast(`Ranking online: você está em ${d.posicao}º de ${d.total}`, 4), 3500);
     } catch {}
 }
@@ -770,7 +777,40 @@ document.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('clic
     else if (a === 'acerto') { st.returnTo = st.screen === 'pause' ? 'pause' : 'menu'; renderSetup(); showScreen('acerto'); }
     else if (a === 'acerto-padrao') { delete settings.setups[track.id]; saveSettings(settings); if (st.race) st.race.player.car.s = applySetup(SETUP_DEFAULT); renderSetup(); }
     else if (a === 'acerto-ok') showScreen(st.returnTo);
+    else if (a === 'perfil') renderProfile();
 }));
+
+// ── perfil do jogador: estatísticas guardadas na conta ──
+function renderProfile() {
+    const box = $('perfilConteudo'), H = window.HR, u = H && H.user;
+    const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+    if (!u) {
+        box.innerHTML = `<h2>Sem conta</h2><p class="cinza">O jogo está aberto sem conta (teste no próprio computador, sem o PHP). Nada é guardado no servidor.</p><div class="perfil-botoes"><button data-perfil="fechar">Fechar</button></div>`;
+    } else {
+        const s = u.stats || {}, desde = u.created_at ? new Date(u.created_at * 1000).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : '';
+        const recs = TRACK_IDS.map((id) => {
+            const b = loadBest(id), bt = (s.by_track || {})[id] || {};
+            return `<tr><td>${esc(TRACKS[id].name)}</td><td>${b ? fmt(b.time) : '–'}</td><td>${bt.races || 0}</td><td>${bt.wins || 0}</td><td>${bt.best_finish ? bt.best_finish + 'º' : '–'}</td></tr>`;
+        }).join('');
+        box.innerHTML = `<div class="linha"><h2>${esc(u.name)}</h2><span class="cinza">${esc(u.email)}${u.via === 'google' ? ' · Google' : ''}</span></div>
+          ${desde ? `<span class="cinza" style="font-size:13px;margin-top:-6px">Piloto desde ${esc(desde)}</span>` : ''}
+          <div class="perfil-kpis">
+            <div><b>${s.races || 0}</b>corridas</div><div><b>${s.wins || 0}</b>vitórias</div><div><b>${s.podiums || 0}</b>pódios</div><div><b>${s.titles || 0}</b>títulos</div>
+            <div><b>${s.poles || 0}</b>poles</div><div><b>${s.fastest_laps || 0}</b>voltas mais rápidas</div><div><b>${s.points || 0}</b>pontos no campeonato</div><div><b>${Math.round(s.km || 0).toLocaleString('pt-BR')}</b>km em corrida</div>
+          </div>
+          <span class="rotulo">POR PISTA</span>
+          <table class="perfil-tabela"><thead><tr><th>PISTA</th><th>RECORDE</th><th>CORRIDAS</th><th>VITÓRIAS</th><th>MELHOR</th></tr></thead><tbody>${recs}</tbody></table>
+          <p class="cinza" style="margin:0;font-size:12.5px">Ajustes, equipe, acertos, campeonato em andamento e recordes com o carro fantasma ficam guardados na conta: entre de qualquer aparelho e continue de onde parou.</p>
+          <div class="perfil-botoes"><button class="sair" data-perfil="sair">Sair da conta</button><button data-perfil="fechar">Fechar</button></div>`;
+    }
+    box.querySelectorAll('[data-perfil]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.perfil === 'fechar') $('perfil').classList.add('escondido');
+        else if (b.dataset.perfil === 'sair') { b.disabled = true; b.textContent = 'Saindo…'; window.HR.logout(); }
+    }));
+    $('perfil').classList.remove('escondido');
+}
+// nome no menu
+if (window.HR && window.HR.user) $('perfilNomeMenu').textContent = window.HR.user.name.split(/\s+/)[0];
 
 const ASSISTS = [
     ['abs', 'Freio ABS', 'As rodas não travam numa freada forte'],
