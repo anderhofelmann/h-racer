@@ -91,6 +91,8 @@ function sponsorTexture(id) {
     if (id === 'casas') { text('CASAS CURITIBA', '#FFFFFF', '#6E6B57'); logo('img/patrocinadores/casas-curitiba.png', '#FFFFFF', 10); }
     else if (id === 'brise') { text('BRISE', '#243845', '#FFFFFF', 'ESQUADRIAS EM ALUMÍNIO'); logo('img/patrocinadores/brise-esquadrias.png', '#243845', 6); }
     else if (id === 'andersoft') text('ANDERSOFT', '#0D1016', '#FFFFFF', 'SOLUÇÕES PARA INTERNET');
+    else if (id === 'nenhum') { x.clearRect(0, 0, 512, 128); tex.needsUpdate = true; }
+    else if (id.startsWith('txt:')) text(id.slice(4).toUpperCase().slice(0, 18), '#15181D', '#FFFFFF');
     else text(id, '#15181D', '#FFFFFF');
     sponsorCache.set(id, tex);
     return tex;
@@ -133,7 +135,8 @@ export function createCar(opts = {}) {
         m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
         m.castShadow = !ghost; body.add(m); return m;
     }
-    function buildModern() {
+    function buildModern(sharp = false) {
+        const LN = sharp ? 7 : 2.8;   // anguloso: seções quase retangulares
         // assoalho largo e preto, mais estreito na frente, com o difusor atrás
         add(taper(1.96, 0.04, 1.2, 0.04, 3.2), M.carbon, 0, 0.065, -0.45);
         for (const s of [1, -1]) add(new THREE.BoxGeometry(0.02, 0.07, 2.4), M.carbon, s * 0.97, 0.1, -0.75);
@@ -144,26 +147,26 @@ export function createCar(opts = {}) {
             { z: 1.35, w: 0.44, h: 0.32, y: 0.46 }, { z: 0.8, w: 0.6, h: 0.44, y: 0.52 }, { z: 0.15, w: 0.76, h: 0.52, y: 0.53 },
             { z: -0.35, w: 0.68, h: 0.64, y: 0.57 }, { z: -0.95, w: 0.5, h: 0.56, y: 0.55 }, { z: -1.55, w: 0.33, h: 0.4, y: 0.5 },
             { z: -2.1, w: 0.18, h: 0.22, y: 0.45 }, { z: -2.42, w: 0.1, h: 0.1, y: 0.43 },
-        ]), M.paint, 0, 0, 0);
+        ], { n: LN }), M.paint, 0, 0, 0);
         // pintura: ponta do bico e "espinha" na cor de destaque por cima da tampa do motor
-        add(loft([{ z: 3.26, w: 0.1, h: 0.06, y: 0.228 }, { z: 3.0, w: 0.19, h: 0.12, y: 0.265 }, { z: 2.75, w: 0.245, h: 0.155, y: 0.305 }]), M.accent, 0, 0, 0);
-        add(loft([{ z: -0.45, w: 0.3, h: 0.05, y: 0.885 }, { z: -0.95, w: 0.3, h: 0.05, y: 0.83 }, { z: -1.55, w: 0.22, h: 0.05, y: 0.70 }, { z: -2.1, w: 0.1, h: 0.04, y: 0.556 }, { z: -2.35, w: 0.04, h: 0.03, y: 0.49 }]), M.accent, 0, 0, 0);
-        add(loft([{ z: 2.2, w: 0.1, h: 0.03, y: 0.505 }, { z: 1.4, w: 0.14, h: 0.03, y: 0.62 }, { z: 0.95, w: 0.16, h: 0.03, y: 0.735 }]), M.accent, 0, 0, 0);
+        add(loft([{ z: 3.26, w: 0.1, h: 0.06, y: 0.228 }, { z: 3.0, w: 0.19, h: 0.12, y: 0.265 }, { z: 2.75, w: 0.245, h: 0.155, y: 0.305 }], { n: LN }), M.accent, 0, 0, 0);
+        add(loft([{ z: -0.45, w: 0.3, h: 0.05, y: 0.885 }, { z: -0.95, w: 0.3, h: 0.05, y: 0.83 }, { z: -1.55, w: 0.22, h: 0.05, y: 0.70 }, { z: -2.1, w: 0.1, h: 0.04, y: 0.556 }, { z: -2.35, w: 0.04, h: 0.03, y: 0.49 }], { n: LN }), M.accent, 0, 0, 0);
+        add(loft([{ z: 2.2, w: 0.1, h: 0.03, y: 0.505 }, { z: 1.4, w: 0.14, h: 0.03, y: 0.62 }, { z: 0.95, w: 0.16, h: 0.03, y: 0.735 }], { n: LN }), M.accent, 0, 0, 0);
         // laterais com o recorte embaixo (o assoalho aparece por baixo) e a boca alta
         for (const s of [1, -1]) {
             add(loft([
                 { z: 0.6, w: 0.3, h: 0.28, y: 0.47 }, { z: 0.3, w: 0.48, h: 0.32, y: 0.47 }, { z: -0.35, w: 0.44, h: 0.28, y: 0.43 },
                 { z: -1.0, w: 0.3, h: 0.2, y: 0.35 }, { z: -1.65, w: 0.12, h: 0.1, y: 0.26 },
-            ], { x0: s * 0.54 }), M.paint, 0, 0, 0);
-            add(loft([{ z: 0.62, w: 0.22, h: 0.2, y: 0.47 }, { z: 0.58, w: 0.24, h: 0.22, y: 0.47 }], { x0: s * 0.54 }), M.carbon, 0, 0, 0);
+            ], { x0: s * 0.54, n: LN }), M.paint, 0, 0, 0);
+            add(loft([{ z: 0.62, w: 0.22, h: 0.2, y: 0.47 }, { z: 0.58, w: 0.24, h: 0.22, y: 0.47 }], { x0: s * 0.54, n: LN }), M.carbon, 0, 0, 0);
             // faixa de destaque descendo pela lateral
-            add(loft([{ z: 0.3, w: 0.36, h: 0.035, y: 0.632 }, { z: -0.35, w: 0.32, h: 0.035, y: 0.572 }, { z: -1.0, w: 0.2, h: 0.03, y: 0.452 }, { z: -1.5, w: 0.08, h: 0.02, y: 0.33 }], { x0: s * 0.54 }), M.accent, 0, 0, 0);
+            add(loft([{ z: 0.3, w: 0.36, h: 0.035, y: 0.632 }, { z: -0.35, w: 0.32, h: 0.035, y: 0.572 }, { z: -1.0, w: 0.2, h: 0.03, y: 0.452 }, { z: -1.5, w: 0.08, h: 0.02, y: 0.33 }], { x0: s * 0.54, n: LN }), M.accent, 0, 0, 0);
             // aletas do assoalho na frente das laterais
             for (let k = 0; k < 3; k++) { const f = add(new THREE.BoxGeometry(0.02, 0.16, 0.34), M.carbon, s * (0.62 + k * 0.1), 0.17, 0.95 - k * 0.06); f.rotation.y = s * 0.25; }
         }
         // entrada de ar acima do piloto (arco de proteção) e barbatana até a asa traseira
-        add(loft([{ z: -0.22, w: 0.32, h: 0.3, y: 0.99 }, { z: -0.4, w: 0.3, h: 0.34, y: 0.95 }, { z: -0.8, w: 0.2, h: 0.3, y: 0.88 }, { z: -1.25, w: 0.06, h: 0.12, y: 0.78 }]), M.paint, 0, 0, 0);
-        add(loft([{ z: -0.2, w: 0.22, h: 0.18, y: 0.99 }, { z: -0.23, w: 0.23, h: 0.19, y: 0.99 }]), M.carbon, 0, 0, 0);
+        add(loft([{ z: -0.22, w: 0.32, h: 0.3, y: 0.99 }, { z: -0.4, w: 0.3, h: 0.34, y: 0.95 }, { z: -0.8, w: 0.2, h: 0.3, y: 0.88 }, { z: -1.25, w: 0.06, h: 0.12, y: 0.78 }], { n: LN }), M.paint, 0, 0, 0);
+        add(loft([{ z: -0.2, w: 0.22, h: 0.18, y: 0.99 }, { z: -0.23, w: 0.23, h: 0.19, y: 0.99 }], { n: LN }), M.carbon, 0, 0, 0);
         const fin = add(taper(0.02, 0.36, 0.02, 0.06, 1.5), M.paint, 0, 0.88, -1.55); void fin;
         // cockpit
         add(new THREE.BoxGeometry(0.44, 0.06, 0.64), M.carbon, 0, 0.79, 0.32);
@@ -198,9 +201,24 @@ export function createCar(opts = {}) {
         add(new THREE.BoxGeometry(0.9, 0.03, 0.22), M.carbon, 0, 0.5, -2.5).rotation.x = -0.2;   // asa de baixo
         const ex = add(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 10), M.metal, 0, 0.47, -2.5); ex.rotation.x = Math.PI / 2;   // escapamento
         add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.36, -2.6);   // luz de chuva
+        if (sharp) {
+            // laterais retas com saídas de ar (venezianas), câmera em "T" no alto, difusor com aletas e luz de chuva grande
+            for (const s of [1, -1]) {
+                for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.012, 0.05, 0.03), M.carbon, s * 0.786, 0.5, -0.05 - k * 0.07);
+                for (let k = 0; k < 5; k++) add(new THREE.BoxGeometry(0.2, 0.01, 0.025), M.carbon, s * 0.54, 0.614 - k * 0.012, -0.45 - k * 0.09);
+                add(new THREE.BoxGeometry(0.03, 0.62, 0.05), M.carbon, s * 0.1, 0.65, -2.33);   // "pescoço de cisne" da asa
+                add(new THREE.BoxGeometry(0.3, 0.18, 0.02), M.carbon, s * 0.82, 0.24, 0.7);    // defletor na frente da lateral
+            }
+            add(new THREE.BoxGeometry(0.04, 0.12, 0.04), M.carbon, 0, 1.2, -0.35);
+            add(new THREE.BoxGeometry(0.26, 0.05, 0.06), M.carbon, 0, 1.27, -0.35);
+            for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(0.015, 0.16, 0.42), M.carbon, k * 0.18, 0.16, -2.3);
+            add(new THREE.BoxGeometry(0.16, 0.12, 0.03), M.red, 0, 0.36, -2.61);
+            // quarto plano na asa dianteira
+            for (const s of [1, -1]) { const e4 = add(new THREE.BoxGeometry(0.5, 0.02, 0.16), M.paint, s * 0.7, 0.31, 2.68); e4.rotation.x = -0.8; }
+        }
     }
     const flaps = [];
-    const modern = opts.style === 'moderno';
+    const modern = opts.style === 'moderno' || opts.style === 'anguloso';
     if (!modern) {
         // assoalho e fundo plano
         add(new THREE.BoxGeometry(1.42, 0.05, 3.5), M.carbon, 0, 0.07, -0.25);
@@ -242,7 +260,7 @@ export function createCar(opts = {}) {
         add(new THREE.BoxGeometry(1.0, 0.04, 0.3), M.carbon, 0, 0.34, -2.45);  // asa de baixo / difusor
         add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.42, -2.56);   // luz de chuva
 
-    } else buildModern();
+    } else buildModern(opts.style === 'anguloso');
     // halo
     // arco em volta da cabeça do piloto, mais alto na frente, e o pilar central
     const haloCurve = new THREE.CatmullRomCurve3([
@@ -256,7 +274,10 @@ export function createCar(opts = {}) {
     const pillar = new THREE.Mesh(new THREE.TubeGeometry(pillarCurve, 12, 0.03, 8, false), pillarMat);
     pillar.castShadow = !ghost; body.add(pillar);
     // piloto (capacete)
-    const helmet = add(new THREE.SphereGeometry(0.135, 16, 12), M.accent, 0, modern ? 0.9 : 0.78, 0.05);
+    // capacete: cor própria (personalizável) e uma faixa na segunda cor
+    const helmetMat = opts.helmet ? mk(new THREE.Color(opts.helmet), 0.3, 0.2) : M.accent;
+    const helmet = add(new THREE.SphereGeometry(0.135, 16, 12), helmetMat, 0, modern ? 0.9 : 0.78, 0.05);
+    if (opts.helmet2 && !ghost) { const st2 = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.018, 6, 24), mk(new THREE.Color(opts.helmet2), 0.3, 0.2)); st2.rotation.y = Math.PI / 2; helmet.add(st2); }
     add(new THREE.BoxGeometry(0.2, 0.05, 0.08), M.carbon, 0, 0.8, 0.16, helmet).position.set(0, 0.02, 0.11);
     // retrovisores
     for (const s of [1, -1]) {
@@ -278,7 +299,9 @@ export function createCar(opts = {}) {
     // patrocinadores: laterais, tampa do motor e asa traseira
     if (opts.sponsors && !ghost) {
         const sp = opts.sponsors;   // { lateral, motor, asa }
-        const decal = (id, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sponsorTexture(id), roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
+        const decal0 = (id, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sponsorTexture(id), roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
+        // "nenhum": não coloca o adesivo
+        const decal = (id, w, h) => (id === 'nenhum' ? new THREE.Object3D() : decal0(id, w, h));
         for (const s of [1, -1]) {
             // plano virado para fora; nos dois lados o texto lê da frente para trás
             if (modern) {

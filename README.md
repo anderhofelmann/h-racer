@@ -31,6 +31,11 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Sua equipe (garagem):** nome da equipe, cor principal e de destaque do carro, cores do capacete e o patrocinador de cada lugar (laterais, tampa do motor, asa traseira), inclusive um texto seu. Vale para você e para o companheiro de equipe, e o carro ao fundo muda na hora.
+- **Terceiro visual, "Moderna angulosa":** faces retas, saídas de ar nas laterais, câmera em "T" no alto, difusor com aletas e luz de chuva grande.
+- **Numeração pela temporada passada (simulada):** a equipe campeã usa os números 1 e 2, a vice o 3 e o 4, e assim por diante; o melhor piloto de cada equipe fica com o número menor. Dois carros por equipe, com o mesmo visual.
+- **Som:** camada de ronco uma oitava abaixo no motor, freios e pneus audíveis também com ABS (antes o pneu só chiava com a roda travada).
+
 - **Visual "Fórmula moderna"** para os carros (Ajustes → Visual dos carros): bico longo e fino, asa dianteira de vários planos, laterais com recorte, assoalho largo, barbatana, asa traseira grande com placas na cor da equipe e rodas com calota. O visual original continua disponível.
 - **Posição bem grande no alto da tela** durante a corrida, piscando verde quando ganha e vermelho quando perde uma posição.
 - **Asa móvel automática** nas ajudas de pilotagem: abre sozinha na zona quando permitido e fecha ao frear.

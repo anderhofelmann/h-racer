@@ -7,7 +7,7 @@
 <meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=3">
+<link rel="stylesheet" href="css/estilo.css?v=4">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0D1016">
 <meta name="mobile-web-app-capable" content="yes">
@@ -31,6 +31,7 @@
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
     <button class="item" data-acao="corrida"><span><b>Corrida</b><small>Largada parada contra até 19 adversários</small></span></button>
     <button class="item" data-acao="campeonato"><span><b>Campeonato</b><small>Temporada nas 3 pistas, com pontos</small></span></button>
+    <button class="item" data-acao="garagem"><span><b>Sua equipe</b><small>Cores do carro, capacete, número e patrocinadores</small></span></button>
     <button class="item" data-acao="acerto"><span><b>Acerto do carro</b><small>Asa, freio e marchas para cada pista</small></span></button>
     <button class="item" data-acao="ajustes"><span><b>Ajustes</b><small>Ajudas de pilotagem, câmera e controles</small></span></button>
   </nav>
@@ -88,6 +89,27 @@
 </section>
 
 <!-- ajustes -->
+<section id="garagem" class="cheia escondido" aria-label="Sua equipe">
+  <div class="cartao garagem" id="garagemForm">
+    <h2>SUA EQUIPE</h2>
+    <div class="cinza">As mudanças aparecem na hora no carro ao fundo. Valem para você e para o seu companheiro de equipe.</div>
+    <label class="g-linha"><span>Nome da equipe</span><input type="text" data-eq="name" maxlength="22"></label>
+    <div class="g-linha"><span>Número do carro</span><b id="gNumero"></b></div>
+    <div class="g-cores">
+      <label><span>Cor principal</span><input type="color" data-eq="paint"></label>
+      <label><span>Cor de destaque</span><input type="color" data-eq="accent"></label>
+      <label><span>Capacete</span><input type="color" data-eq="helmet"></label>
+      <label><span>Faixa do capacete</span><input type="color" data-eq="helmet2"></label>
+    </div>
+    <span class="rotulo">PATROCINADORES</span>
+    <label class="g-linha"><span>Laterais</span><select data-eq="lateral"><option value="casas">Casas Curitiba</option><option value="brise">Brise Esquadrias</option><option value="andersoft">Andersoft</option><option value="H-RACER">H-Racer</option><option value="custom">Personalizado</option><option value="nenhum">Nenhum</option></select></label>
+    <label class="g-linha"><span>Tampa do motor</span><select data-eq="motor"><option value="casas">Casas Curitiba</option><option value="brise">Brise Esquadrias</option><option value="andersoft">Andersoft</option><option value="H-RACER">H-Racer</option><option value="custom">Personalizado</option><option value="nenhum">Nenhum</option></select></label>
+    <label class="g-linha"><span>Asa traseira</span><select data-eq="asa"><option value="casas">Casas Curitiba</option><option value="brise">Brise Esquadrias</option><option value="andersoft">Andersoft</option><option value="H-RACER">H-Racer</option><option value="custom">Personalizado</option><option value="nenhum">Nenhum</option></select></label>
+    <label class="g-linha"><span>Patrocinador personalizado</span><input type="text" data-eq="custom" maxlength="18" placeholder="Escreva e escolha Personalizado"></label>
+    <div class="dois"><button data-acao="garagem-padrao">Voltar ao padrão</button><button class="principal" data-acao="garagem-ok">Pronto</button></div>
+  </div>
+</section>
+
 <section id="acerto" class="cheia escuro escondido" aria-label="Acerto do carro">
   <div class="cartao acerto">
     <h2>ACERTO DO CARRO</h2>
@@ -120,7 +142,7 @@
         <span class="rotulo">CÂMERA AO LARGAR</span>
         <div class="dois"><button data-camera="atras">Atrás do carro</button><button data-camera="cockpit">Cockpit</button></div>
         <span class="rotulo" style="margin-top:6px">VISUAL DOS CARROS</span>
-        <div class="dois"><button data-visual="original">Original</button><button data-visual="moderno">Fórmula moderna</button></div>
+        <div class="tres"><button data-visual="original">Original</button><button data-visual="moderno">Fórmula moderna</button><button data-visual="anguloso">Moderna angulosa</button></div>
         <span class="rotulo" style="margin-top:6px">HALO NO COCKPIT</span>
         <div class="tres"><button data-halo="olhos" title="O pilar some, como o piloto vê com os dois olhos">Como o piloto vê</button><button data-halo="solido">Sólido</button><button data-halo="escondido">Escondido</button></div>
         <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
@@ -234,6 +256,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=19"></script>
+<script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

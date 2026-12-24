@@ -4,7 +4,7 @@ import { DRIVERS, TEAMS } from './ai.js';
 
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const KEY = 'hracer.campeonato.v1';
-export const PLAYER = { name: 'Você', short: 'VOC', team: 0, number: 7, skill: 1 };
+export const PLAYER = { name: 'Você', short: 'VOC', team: 0, get number() { return TEAMS[0].playerNumber || 13; }, skill: 1 };
 
 // nova temporada: os adversários são os melhores pelo nível, sempre os mesmos
 export function newSeason(tracks, opts) {

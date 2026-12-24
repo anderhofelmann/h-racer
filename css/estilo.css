@@ -126,6 +126,18 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 label.texto { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 label.texto input { height: 38px; border-radius: 8px; border: 1px solid var(--line); background: #0F131A; color: var(--text); padding: 0 10px; font-size: 14px; }
 
+/* garagem */
+#garagem:not(.escondido) { display: flex; justify-content: flex-end; align-items: center; padding: 20px 4vw; pointer-events: none; }
+.garagem { pointer-events: auto; width: min(460px, 94vw); max-height: 94vh; overflow: auto; background: rgba(21, 26, 35, 0.94); }
+.garagem h2 { margin: 0; font: italic 800 36px 'Barlow Condensed', sans-serif; }
+.g-linha { display: grid; grid-template-columns: 1fr 1.2fr; gap: 10px; align-items: center; font-size: 14px; }
+.g-linha input, .g-linha select { height: 38px; border-radius: 8px; border: 1px solid var(--line); background: #0F131A; color: var(--text); padding: 0 10px; font-size: 14px; }
+.g-cores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.g-cores label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; background: #0F131A; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.g-cores input { width: 44px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+.garagem .dois button { height: 46px; border-radius: 10px; border: 1px solid var(--line); background: #0F131A; font-weight: 600; }
+.garagem .dois button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
+
 /* acerto */
 .acerto { width: 560px; max-height: 92vh; overflow: auto; }
 .acerto h2 { margin: 0; font: italic 800 40px 'Barlow Condensed', sans-serif; }

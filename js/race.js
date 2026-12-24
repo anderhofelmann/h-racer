@@ -20,7 +20,7 @@ export class Race {
         const race = this.mode === 'corrida';
         const n = race ? 1 + Math.max(0, Math.min(19, opts.opponents ?? 11)) : 1;
         // ordem do grid: adversários pelo nível; você no lugar escolhido
-        const me = { name: 'Você', short: 'VOC', team: 0, number: 7, skill: 1 };
+        const me = { name: 'Você', short: 'VOC', team: 0, get number() { return TEAMS[0].playerNumber || 13; }, skill: 1 };
         let grid;
         if (race && opts.gridOrder) {
             // ordem dada (campeonato): siglas dos pilotos, com 'VOC' = você

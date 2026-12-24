@@ -20,7 +20,7 @@ import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePo
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', team: null, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -71,19 +71,30 @@ const firstName = () => ((settings.playerName || '').trim().split(/\s+/)[0]) || 
 
 // ── pista e mundo (trocam no menu) ──
 let track, world, scene, hudMap;
-// patrocinadores da Höfelmann Racing (equipe do jogador)
+// sua equipe (garagem): nome, cores, capacete, número e patrocinadores — vale para você e para o companheiro de equipe
+const TEAM_DEFAULT = { name: 'Höfelmann Racing', paint: '#E9EDF3', accent: '#FF6A2B', helmet: '#FF6A2B', helmet2: '#FFFFFF', number: 7, lateral: 'casas', motor: 'brise', asa: 'andersoft', custom: '' };
+const myTeam = () => ({ ...TEAM_DEFAULT, ...(settings.team || {}) });
+const spId = (v, t) => (v === 'custom' ? (t.custom ? 'txt:' + t.custom : 'nenhum') : v);
 const HOFELMANN_SPONSORS = { lateral: 'casas', motor: 'brise', asa: 'andersoft' };
+function applyTeam() {
+    const t = myTeam();
+    Object.assign(TEAMS_LIST[0], { name: t.name || TEAM_DEFAULT.name, paint: t.paint, accent: t.accent });
+    HOFELMANN_SPONSORS.lateral = spId(t.lateral, t); HOFELMANN_SPONSORS.motor = spId(t.motor, t); HOFELMANN_SPONSORS.asa = spId(t.asa, t);
+}
 const OTHER_SPONSORS = ['PNEUS ROCHA', 'CAFÉ TROPEIRO', 'BANCO SOL', 'OLEO VALE', 'TELECOM SUL', 'LUZ ENERGIA', 'MOTO PEÇAS', 'AGRO VERDE', 'SEGUROS ALFA'];
-const sponsorsFor = (team) => team === 0 ? HOFELMANN_SPONSORS : { lateral: OTHER_SPONSORS[team % 9], motor: OTHER_SPONSORS[(team + 3) % 9], asa: OTHER_SPONSORS[(team + 6) % 9] };
-let playerModel = createCar({ paint: '#E9EDF3', accent: '#FF6A2B', number: 7, sponsors: HOFELMANN_SPONSORS, style: settings.carStyle });
+const sponsorsFor = (team) => team === 0 ? { ...HOFELMANN_SPONSORS } : { lateral: OTHER_SPONSORS[team % 9], motor: OTHER_SPONSORS[(team + 3) % 9], asa: OTHER_SPONSORS[(team + 6) % 9] };
+applyTeam();
+const playerCarOpts = () => { const t = myTeam(); return { paint: t.paint, accent: t.accent, number: TEAMS_LIST[0].playerNumber, helmet: t.helmet, helmet2: t.helmet2, sponsors: { ...HOFELMANN_SPONSORS }, style: settings.carStyle }; };
+let playerModel = createCar(playerCarOpts());
 // troca o visual dos carros (Ajustes): refaz o seu carro na hora; os adversários na próxima largada
 function rebuildPlayerModel() {
     const old = playerModel;
-    playerModel = createCar({ paint: '#E9EDF3', accent: '#FF6A2B', number: 7, sponsors: HOFELMANN_SPONSORS, style: settings.carStyle });
+    applyTeam();
+    playerModel = createCar(playerCarOpts());
     if (scene) { scene.remove(old.root); scene.add(playerModel.root); }
     if (st.race) st.race.player.model = playerModel;
 }
-const ghostModel = createCar({ ghost: true, number: 7 });
+const ghostModel = createCar({ ghost: true, number: TEAMS_LIST[0].playerNumber });
 ghostModel.root.visible = false;
 let aiModels = [];   // [{entity, model}]
 
@@ -141,7 +152,7 @@ function startSession(mode, champ = false, keepWeather = false) {
         : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
-        const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number, sponsors: sponsorsFor(e.driver.team), style: settings.carStyle });
+        const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number, sponsors: sponsorsFor(e.driver.team), style: settings.carStyle, ...(e.driver.team === 0 ? { helmet: myTeam().helmet, helmet2: myTeam().helmet2 } : {}) });
         scene.add(model.root);
         e.model = model;
         aiModels.push({ entity: e, model });
@@ -224,7 +235,7 @@ function updateCamera(dt, x, y, z, yaw, car) {
         tmpB.set(0, playerModel.eyeY - 0.27, 12); playerModel.body.localToWorld(tmpB);
         camera.position.copy(tmpA); camera.lookAt(tmpB);
         camera.fov = 74;
-    } else if (st.screen === 'menu' || st.screen === 'prep') {
+    } else if (st.screen === 'menu' || st.screen === 'prep' || st.screen === 'garagem') {
         const a = performance.now() / 9000;
         camera.position.set(x + Math.sin(a) * 8, y + 2.2, z + Math.cos(a) * 8);
         camera.lookAt(x, y + 0.6, z);
@@ -604,10 +615,22 @@ function renderSetup() {
     summary();
 }
 
+// ── garagem: personalizar a sua equipe ──
+function renderGarage() {
+    const t = myTeam(), f = $('garagemForm');
+    const T0 = TEAMS_LIST[0];
+    $('gNumero').textContent = `${T0.playerNumber} (sua equipe foi ${T0.lastRank}ª na temporada passada, com ${T0.lastPoints} pontos)`;
+    const set = (k, v) => { settings.team = { ...myTeam(), [k]: v }; saveSettings(settings); rebuildPlayerModel(); };
+    f.querySelectorAll('[data-eq]').forEach((el) => {
+        const k = el.dataset.eq; el.value = t[k];
+        el.oninput = el.onchange = () => set(k, el.type === 'number' ? Math.max(1, Math.min(99, +el.value || 1)) : el.value);
+    });
+}
+
 // ── telas ──
 function showScreen(name) {
     st.screen = name;
-    for (const [id, s] of [['menu', 'menu'], ['ajustes', 'ajustes'], ['pausa', 'pause'], ['prep', 'prep'], ['resultado', 'resultado'], ['camp', 'camp'], ['acerto', 'acerto']]) $(id).classList.toggle('escondido', name !== s);
+    for (const [id, s] of [['menu', 'menu'], ['ajustes', 'ajustes'], ['pausa', 'pause'], ['prep', 'prep'], ['resultado', 'resultado'], ['camp', 'camp'], ['acerto', 'acerto'], ['garagem', 'garagem']]) $(id).classList.toggle('escondido', name !== s);
     $('hud').classList.toggle('escondido', !(name === 'play' || name === 'pause'));
     $('toque').classList.toggle('escondido', !(TOUCH && name === 'play'));
     $('replay').classList.toggle('escondido', name !== 'replay');
@@ -713,6 +736,9 @@ document.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('clic
     else if (a === 'quali-largar') startSession('corrida', true, true);
     else if (a === 'sair') { st.qsim = null; radio.stop(); idleCar(); showScreen('menu'); menuInfo(); }
     else if (a === 'ver-replay') startReplay();
+    else if (a === 'garagem') { renderGarage(); showScreen('garagem'); }
+    else if (a === 'garagem-padrao') { settings.team = null; saveSettings(settings); rebuildPlayerModel(); renderGarage(); }
+    else if (a === 'garagem-ok') { showScreen('menu'); menuInfo(); }
     else if (a === 'acerto') { st.returnTo = st.screen === 'pause' ? 'pause' : 'menu'; renderSetup(); showScreen('acerto'); }
     else if (a === 'acerto-padrao') { delete settings.setups[track.id]; saveSettings(settings); if (st.race) st.race.player.car.s = applySetup(SETUP_DEFAULT); renderSetup(); }
     else if (a === 'acerto-ok') showScreen(st.returnTo);

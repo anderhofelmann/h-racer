@@ -130,3 +130,29 @@ export function collideCars(a, b, onHit) {
         }
     }
 }
+
+// Temporada passada (simulada) e numeração: a equipe campeã usa os números 1 e 2, a vice 3 e 4, e assim por diante.
+// Dentro da equipe, o melhor piloto fica com o número menor. Você é o primeiro piloto da sua equipe.
+export const LAST_SEASON = [];
+export function assignNumbers(playerSkill = 0.82) {
+    const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+    const strength = TEAMS.map((_, t) => {
+        const ds = DRIVERS.filter((d) => d.team === t).map((d) => d.skill);
+        if (t === 0) ds.push(playerSkill);
+        // pequena "sorte" fixa por equipe, para a tabela não ser só a média dos pilotos
+        return ds.reduce((a, b) => a + b, 0) / ds.length + Math.sin(t * 12.9898) * 0.012;
+    });
+    const order = TEAMS.map((_, t) => t).sort((a, b) => strength[b] - strength[a]);
+    LAST_SEASON.length = 0;
+    order.forEach((t, r) => {
+        // pontos aproximados de uma temporada de 20 corridas, só para mostrar a tabela
+        const pts = Math.round(20 * (POINTS[r] + (POINTS[r + 1] || 0)) * 0.55 + (9 - r) * 7);
+        LAST_SEASON.push({ team: t, rank: r + 1, points: pts });
+        TEAMS[t].lastRank = r + 1; TEAMS[t].lastPoints = pts;
+        const pair = DRIVERS.filter((d) => d.team === t).sort((a, b) => b.skill - a.skill);
+        if (t === 0) { pair.forEach((d) => { d.number = 2 * r + 2; }); TEAMS[t].playerNumber = 2 * r + 1; }
+        else { pair[0].number = 2 * r + 1; if (pair[1]) pair[1].number = 2 * r + 2; }
+    });
+    return TEAMS[0].playerNumber;
+}
+assignNumbers();
