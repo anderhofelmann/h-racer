@@ -34,6 +34,7 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Vibração** no controle (batidas e zebras) e no celular.
 - **Celular e tablet:** pedais na tela, direção arrastando o dedo ou inclinando o aparelho, tela cheia ao largar e menu que cabe com o celular deitado.
 - **Carro com acabamento novo:** carroceria lisa, pintura com verniz e pneus arredondados.
+- **Halo como o piloto vê:** na câmera do cockpit o pilar central fica quase transparente, como na visão com os dois olhos. Em Ajustes dá para deixar sólido ou esconder.
 
 ### Etapa 2: corrida
 

@@ -135,10 +135,12 @@ export function createCar(opts = {}) {
     const haloCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0.28, 0.86, -0.22), new THREE.Vector3(0.28, 0.97, 0.1), new THREE.Vector3(0.18, 1.02, 0.34),
         new THREE.Vector3(0, 1.04, 0.42), new THREE.Vector3(-0.18, 1.02, 0.34), new THREE.Vector3(-0.28, 0.97, 0.1), new THREE.Vector3(-0.28, 0.86, -0.22)]);
-    const halo = new THREE.Mesh(new THREE.TubeGeometry(haloCurve, 40, 0.026, 8, false), M.carbon);
+    // materiais próprios: na câmera do cockpit o halo fica translúcido (visão com os dois olhos)
+    const haloMat = M.carbon.clone(), pillarMat = M.carbon.clone();
+    const halo = new THREE.Mesh(new THREE.TubeGeometry(haloCurve, 40, 0.026, 8, false), haloMat);
     halo.castShadow = !ghost; body.add(halo);
     const pillarCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 1.04, 0.42), new THREE.Vector3(0, 0.88, 0.58), new THREE.Vector3(0, 0.6, 0.72)]);
-    const pillar = new THREE.Mesh(new THREE.TubeGeometry(pillarCurve, 12, 0.03, 8, false), M.carbon);
+    const pillar = new THREE.Mesh(new THREE.TubeGeometry(pillarCurve, 12, 0.03, 8, false), pillarMat);
     pillar.castShadow = !ghost; body.add(pillar);
     // piloto (capacete)
     const helmet = add(new THREE.SphereGeometry(0.135, 16, 12), M.accent, 0, 0.78, 0.05);
@@ -196,6 +198,18 @@ export function createCar(opts = {}) {
     }
     let spinAngle = 0, isLow = false;
     return {
+        // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora
+        setHaloView(mode) {
+            if (ghost) return;
+            const arcA = mode === 'olhos' ? 0.55 : 1, pilA = mode === 'olhos' ? 0.12 : 1;
+            halo.visible = pillar.visible = mode !== 'escondido';
+            for (const [m, a] of [[haloMat, arcA], [pillarMat, pilA]]) {
+                const tr = a < 1;
+                if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true; }
+                m.opacity = a;
+            }
+            pillar.castShadow = halo.castShadow = true;
+        },
         setLow(on) {
             if (on === isLow || ghost) return;
             isLow = on; low.visible = on; body.visible = !on;

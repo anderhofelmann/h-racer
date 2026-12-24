@@ -17,7 +17,7 @@ import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePo
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', vibration: true, wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', vibration: true, halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -152,6 +152,7 @@ const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 function updateCamera(dt, x, y, z, yaw, car) {
     const cockpit = st.cam === 'cockpit' && st.screen !== 'menu';
     playerModel.helmet.visible = !cockpit;
+    playerModel.setHaloView(cockpit ? settings.halo : null);
     if (cockpit) {
         playerModel.body.updateMatrixWorld(true);
         tmpA.set(-(car.gLat || 0) * 0.004, 0.93, -0.04); playerModel.body.localToWorld(tmpA);
@@ -472,6 +473,10 @@ function renderSettings() {
         b.classList.toggle('ativo', settings.camera === b.dataset.camera);
         b.onclick = () => { settings.camera = st.cam = b.dataset.camera; saveSettings(settings); renderSettings(); };
     });
+    document.querySelectorAll('[data-halo]').forEach((b) => {
+        b.classList.toggle('ativo', settings.halo === b.dataset.halo);
+        b.onclick = () => { settings.halo = b.dataset.halo; saveSettings(settings); renderSettings(); };
+    });
     document.querySelectorAll('[data-qualidade]').forEach((b) => {
         b.classList.toggle('ativo', Math.abs(settings.quality - +b.dataset.qualidade) < 0.01);
         b.onclick = () => { settings.quality = +b.dataset.qualidade; saveSettings(settings); applyQuality(); renderSettings(); };
@@ -561,6 +566,7 @@ function replayFrame(dt) {
     const f = rec.at(rp.focus, rp.t), fy = track.y[f.idx];
     const focusModel = race.entities[rp.focus].model;
     playerModel.helmet.visible = !(rp.cam === 'bordo' && focusModel === playerModel);
+    for (const e of race.entities) e.model.setHaloView && e.model.setHaloView(rp.cam === 'bordo' && e.model === focusModel ? settings.halo : null);
     if (rp.cam === 'tv') {
         // câmera de TV mais próxima, com um tempo mínimo em cada uma para não ficar trocando
         let best = 0, bd = 1e12;
