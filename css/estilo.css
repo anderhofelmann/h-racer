@@ -136,6 +136,11 @@ label.texto input { height: 38px; border-radius: 8px; border: 1px solid var(--li
 .acerto .dois button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
 #hud .dano { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #4A1712; color: #FF9A8C; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }
 
+/* rádio da equipe */
+#hud .radio { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); max-width: min(620px, 80vw); background: rgba(10, 13, 18, 0.88); border: 1px solid #2B5A86; border-left: 4px solid var(--blue); border-radius: 10px; padding: 8px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.35; }
+#hud .radio b { font: 700 11px 'Inter'; letter-spacing: 1.4px; color: var(--blue); }
+@media (max-height: 520px) { #hud .radio { bottom: 92px; font-size: 12.5px; } }
+
 /* boxes */
 #hud .box { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #12324A; color: #8FD8FF; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }
 #hComp { font-family: 'Barlow Condensed'; letter-spacing: 0.5px; }

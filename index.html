@@ -127,6 +127,8 @@
         <label class="chave"><span>Ajuste automático (mantém o jogo fluido)</span><input type="checkbox" id="optAuto"><i></i></label>
         <label class="chave"><span>Retrovisores no cockpit</span><input type="checkbox" id="optEspelhos"><i></i></label>
         <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
+        <label class="chave"><span>Rádio da equipe (engenheiro)</span><input type="checkbox" id="optRadio"><i></i></label>
+        <label class="chave"><span>Voz no rádio (sem ela, só a legenda)</span><input type="checkbox" id="optVoz"><i></i></label>
         <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
       </div>
       <div class="cartao">
@@ -183,6 +185,7 @@
     <div id="hInvalida" class="aviso escondido">VOLTA INVÁLIDA</div>
   </div>
   <div class="caixa torre escondido" id="hTorre"></div>
+  <div class="radio escondido" id="hRadio"><b>RÁDIO · ENGENHEIRO</b><span></span></div>
   <div class="largada escondido" id="hLargada"><span></span><span></span><span></span><span></span><span></span></div>
   <div class="caixa delta escondido" id="hDeltaCaixa"><div class="rotulo">VS. MELHOR VOLTA</div><div id="hDelta">–</div></div>
   <div class="caixa mapa"><svg id="hMapa" viewBox="0 0 300 170" aria-label="Mapa da pista"></svg></div>
@@ -219,6 +222,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=12"></script>
+<script type="module" src="js/main.js?v=14"></script>
 </body>
 </html>

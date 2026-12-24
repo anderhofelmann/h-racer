@@ -31,6 +31,12 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Som novo do motor:** V6 turbo em camadas (explosões, grave do virabrequim, escapamento, assobio do turbo), corte e estalo nas trocas de marcha e estouros no escapamento ao tirar o pé. Também: ronco dos freios, tremor da zebra no ritmo das faixas, grama, batidas e os dois carros mais próximos com posição no estéreo e efeito Doppler.
+- **Rádio da equipe:** o engenheiro fala com você pelo nome (o de Ajustes), com voz em português e legenda na tela: instruções no grid e estratégia de pneus, largada, posição e diferença para quem está perto a cada volta, ultrapassagens, pneus frios ou superaquecidos, desgaste e chamada para o box, avarias, limites de pista, parada nos boxes, última volta e resultado. Na classificação, diz sua posição provisória. Liga e desliga em Ajustes (dá para deixar só a legenda).
+- **Câmera de perseguição** segue a trajetória do carro, com apoio no eixo traseiro: o bico entra na curva e a traseira fica firme, sem "balançar" a cada toque no volante.
+- **Marcha ré:** no câmbio automático, segure o freio com o carro parado; no manual, reduza da primeira.
+- **Cenário plano e limpo:** sem relevo nem árvores, com barreiras que não se dobram nas curvas fechadas.
+
 - **Acerto do carro** por pista (menu e pausa): asa (velocidade na reta × aderência nas curvas), balanço de freio e marchas curtas ou longas.
 - **Telemetria** na pausa: gráfico de velocidade da última volta contra a melhor, acelerador e freio, e em qual setor você perdeu mais tempo.
 - **Danos:** batida forte quebra a asa dianteira (o carro perde pressão aerodinâmica e sai de frente); o conserto é feito na parada nos boxes. Dá para desligar na preparação da corrida.
