@@ -124,7 +124,7 @@ const rec = new GhostRecorder();
 window.__hracer = { st, fmt, sound, radio, get scene() { return scene; }, renderer, get track() { return track; }, get race() { return st.race; }, get car() { return st.race ? st.race.player.car : null; } };
 
 function assistsFromSettings() {
-    return { abs: settings.abs, tc: settings.tc, autoGear: settings.autoGear, steerHelp: AUTO ? false : settings.steerHelp };
+    return { abs: settings.abs, tc: settings.tc, autoGear: settings.autoGear, steerHelp: AUTO ? false : settings.steerHelp, spinHelp: AUTO ? false : settings.spinHelp !== false };
 }
 
 function clearAiModels() { for (const { model } of aiModels) scene.remove(model.root); aiModels = []; }
@@ -750,6 +750,7 @@ const ASSISTS = [
     ['line', 'Linha ideal na pista', 'Verde para acelerar, vermelha para frear'],
     ['autoGear', 'Câmbio automático', 'Desligado: E e Q (ou A e X no controle) trocam a marcha'],
     ['steerHelp', 'Direção suavizada', 'O volante vira menos em alta (bom no teclado)'],
+    ['spinHelp', 'Ajuda contra rodopio', 'O carro volta para a direção da pista quando começa a rodar'],
     ['autoDrs', 'Asa móvel automática', 'Abre sozinha na zona quando permitido e fecha ao frear'],
     ['autoBrake', 'Freio automático nas curvas', 'Só para aprender o traçado'],
 ];

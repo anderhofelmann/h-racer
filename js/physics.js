@@ -287,6 +287,23 @@ export class Car {
         let ayB = Fy / m - this.r * this.vx;
         this.vx += axB * dt; this.vy += ayB * dt;
         this.r += (Mz / s.iz) * dt;
+        // ajuda contra rodopio: quando o carro anda de lado, gira de volta para a direção em que ele vai
+        // (sem passar do ponto); bem devagar, o volante vira o carro quase no lugar para voltar à pista
+        if (as.spinHelp) {
+            const sp = this.speed;
+            if (sp > 4) {
+                const beta = Math.atan2(this.vy, Math.abs(this.vx) < 0.5 ? 0.5 : this.vx);   // velocidade à esquerda da frente = positivo
+                const w = clamp((Math.abs(beta) - 0.1) / 0.25, 0, 1);
+                if (w > 0) {
+                    const rT = clamp(2.2 * beta, -2.2, 2.2) - this.steer * 0.6;
+                    this.r += (rT - this.r) * clamp(dt * 7 * w, 0, 1);
+                    this.vy *= 1 - dt * 1.4 * w;   // tira parte do escorregão lateral
+                }
+            } else if (Math.abs(this.steer) > 0.3 && thr > 0.15) {
+                const lowW = 1 - sp / 4, rT = -this.steer * 1.1;
+                this.r += (rT - this.r) * clamp(dt * 4 * lowW, 0, 1);
+            }
+        }
         // parado de verdade: sem deslizar para trás com o freio pisado
         if (this.speed < 0.15 && (brk > 0.1 || thr < 0.02)) { this.vx *= 0.9; this.vy *= 0.9; this.r *= 0.9; }
         // baixa velocidade: amortece o giro (evita tremedeira quando quase parado)
