@@ -113,7 +113,7 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Oval do Planalto
 
-Oval de 4 km, no sentido anti-horário, com duas retas longas, duas curtas e quatro curvas para a esquerda com 10° de inclinação (só nas curvas; as retas são planas). Dá para fazer a volta toda de pé no fundo (média perto de 330 km/h): a disputa é no vácuo, desviando dos adversários e do muro de fora, que fica logo depois da pista. Do lado de dentro, no centro do oval, ficam os boxes e uma faixa de asfalto com linha azul.
+Oval de 4 km, no sentido anti-horário, com duas retas longas, duas curtas e quatro curvas para a esquerda com 10° de inclinação (só nas curvas; as retas são planas). Dá para fazer a volta toda de pé no fundo (média perto de 330 km/h): a disputa é no vácuo, desviando dos adversários e do muro de fora, que fica logo depois da pista. Do lado de dentro, no centro do oval, ficam os boxes; depois da linha azul há brita, que não faz o carro rodar, mas freia bastante (cerca de 20 km/h em 2 s a 300 km/h) para punir quem corta por dentro.
 
 ### Curvas inclinadas
 

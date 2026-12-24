@@ -1077,7 +1077,7 @@ function frame(now) {
     const a = st.screen === 'play' ? st.acc / DT : 1;
     const pp = lerpEntity(p, a);
     const car = p.car;
-    const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'zebra' ? 0.5 : 0), 0);
+    const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'brita' ? 0.8 : tr.surface === 'zebra' ? 0.5 : 0), 0);
     const pt = onTrack(p.idx, p.lat, pp.yaw);
     const y = pt.y + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
     playerModel.setDamage(car.dmg); playerModel.setCompound(car.compound);

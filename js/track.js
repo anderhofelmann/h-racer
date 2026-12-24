@@ -248,9 +248,15 @@ export class Track {
         if (a <= half) return SURF.asphalt;
         if (a <= half + this.kerb) return this.hasKerb[i] ? SURF.kerb : SURF.asphalt;
         if (a <= half + this.kerb + 2.5 && this.hasKerb[i]) return SURF.runoff;     // faixa de asfalto de escape nas curvas
-        if (this.street || this.oval) return SURF.runoff;   // oval: asfalto até o muro
+        // oval: do lado de dentro, depois da linha azul, brita (pune quem corta por dentro), menos na área dos boxes;
+        // do lado de fora, asfalto até o muro
+        if (this.oval && Math.sign(lat) === this.pitSide && a > half + 0.6 && !this.inPitZone(i)) return SURF.gravel;
+        if (this.street || this.oval) return SURF.runoff;
         return SURF.grass;
     }
+
+    // área dos boxes (entrada, faixa e saída), junto à reta da largada
+    inPitZone(i) { const s = i * STEP, L = this.length; return s > L - 340 || s < 430; }
 
     inDrs(i) { return this.drsIdx.some(([a, b]) => (a <= b ? i >= a && i <= b : i >= a || i <= b)); }
 
@@ -322,4 +328,5 @@ export const SURF = {
     kerb: { name: 'zebra', mu: 0.93, drag: 0.004, bump: 1 },
     runoff: { name: 'escape', mu: 0.95, drag: 0.002, bump: 0 },
     grass: { name: 'grama', mu: 0.45, drag: 0.06, bump: 2 },
+    gravel: { name: 'brita', mu: 0.8, drag: 0.12, bump: 1.5 },   // segura o carro (não roda), mas freia bastante
 };

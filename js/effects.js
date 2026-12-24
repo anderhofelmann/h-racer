@@ -107,7 +107,7 @@ export class Effects {
                 const [fx, fz] = car.forward(), c = 0.78 + Math.random() * 0.1;
                 this.emit(wx - fx * 0.4, y + 0.35, wz - fz * 0.4, -fx * v * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.4, -fz * v * 0.25 + (Math.random() - 0.5) * 2, c, c, c + 0.03, 0.18, 1.1, 0.75, 2.6);
             }
-            if (t.surface === 'grama' && v > 7 && Math.random() < dt * Math.min(50, v * 1.4)) {
+            if ((t.surface === 'grama' || t.surface === 'brita') && v > 7 && Math.random() < dt * Math.min(50, v * 1.4)) {
                 const grass = t.surface === 'grama';
                 const [fx, fz] = car.forward();
                 this.emit(wx, y + 0.2, wz, -fx * v * 0.15 + (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, -fz * v * 0.15 + (Math.random() - 0.5) * 2,

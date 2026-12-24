@@ -227,7 +227,7 @@ export class Race {
                 const sk = tr.sectors[k] * STEP;
                 if (e.splits[k - 1] == null && e.s >= sk && e.s < sk + 300) e.splits[k - 1] = k === 1 ? t : t - e.splits[0];
             }
-            if (car.tires.every((x) => x.surface === 'grama')) e.invalid = true;
+            if (car.tires.every((x) => x.surface === 'grama' || x.surface === 'brita')) e.invalid = true;
             // limites de pista (corrida): as quatro rodas fora numa curva = aviso; a cada 3 avisos, +5 s
             const off = !e.pit && car.tires.every((x) => x.surface !== 'asfalto' && x.surface !== 'zebra');
             if (off && !e.offTrack && this.mode === 'corrida' && car.speed > 15 && tr.hasKerb[n.i] && this.time - e.hitT > 2) {

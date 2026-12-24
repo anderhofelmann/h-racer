@@ -213,7 +213,7 @@ export class Sound {
         // pneus cantando, freio e vento
         let slip = 0, onGrass = 0, onKerb = 0;
         for (const tr of car.tires) {
-            if (tr.surface === 'grama') onGrass++;
+            if (tr.surface === 'grama' || tr.surface === 'brita') onGrass++;
             else { slip += Math.max(0, tr.slip - 0.45) * 1.4 + (tr.lock ? 0.8 : 0) + (tr.abs ? 0.45 : 0) + (tr.spin ? 0.5 : 0); if (tr.surface === 'zebra') onKerb++; }
         }
         const scrub = Math.max(0, Math.abs(car.gLat || 0) - 2.0) * 0.12;   // pneu no limite numa curva rápida: chiado leve

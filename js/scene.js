@@ -153,7 +153,14 @@ export function buildWorld(track, renderer, settings) {
         const gapOut = (track.def.wallGap ?? 2) + 0.2, gapIn = (track.def.wallInside ?? 8) + 0.2, ins = track.pitSide;   // ins: lado de dentro
         const strip = (a, b, y, m) => scene.add(new THREE.Mesh(ribbon(track, Math.max(a, b), Math.min(a, b), { yA: y, yB: y }), m));   // borda da esquerda primeiro (face para cima)
         strip(-ins * half, -ins * (half + gapOut), 0.02, apronM);
-        strip(ins * half, ins * (half + gapIn), 0.02, apronM);
+        // do lado de dentro: brita (fora da área dos boxes, onde é asfalto)
+        const gravelTex = canvasTex(256, 256, (x, w, h) => noise(x, w, h, '#8A857B', 0.22, 16000), true);
+        gravelTex.repeat.set(1, 1);
+        const gravelM = new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 1 });
+        const inner = (filter, m) => scene.add(new THREE.Mesh(ribbon(track, Math.max(ins * (half + 0.6), ins * (half + gapIn)), Math.min(ins * (half + 0.6), ins * (half + gapIn)), { filter, yA: 0.02, yB: 0.02, vScale: 4, uWidth: 3 }), m));
+        inner((i) => !track.inPitZone(i), gravelM);
+        inner((i) => track.inPitZone(i), apronM);
+        strip(ins * half, ins * (half + 0.6), 0.02, apronM);
         strip(ins * (half + 0.3), ins * (half + 0.6), 0.03, new THREE.MeshStandardMaterial({ color: 0x2b63c9, roughness: 0.6 }));
     }
     // chão plano e único em volta de tudo (as faixas de grama inclinadas se dobravam nas curvas)
