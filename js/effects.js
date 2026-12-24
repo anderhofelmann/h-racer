@@ -39,6 +39,31 @@ export class Effects {
         this.last = new Map();  // última posição de cada roda (para emendar as marcas)
     }
 
+    // chuva: riscos caindo numa caixa que acompanha a câmera
+    setRain(on, quality = 1) {
+        if (this.rain) { this.scene.remove(this.rain); this.rain.geometry.dispose(); this.rain.material.dispose(); this.rain = null; }
+        this.wet = on;
+        if (!on) return;
+        const n = quality >= 1 ? 2200 : 1000;
+        this.rainN = n; this.rainPos = new Float32Array(n * 6);
+        for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 70, y = Math.random() * 30, z = (Math.random() - 0.5) * 70; this.rainPos.set([x, y, z, x, y - 0.55, z], i * 6); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
+        this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc9d2de, transparent: true, opacity: 0.32, depthWrite: false }));
+        this.rain.frustumCulled = false;
+        this.scene.add(this.rain);
+    }
+    rainUpdate(dt, cam) {
+        if (!this.rain) return;
+        const p = this.rainPos, fall = 19 * dt;
+        this.rain.position.set(cam.x, cam.y - 12, cam.z);
+        for (let i = 0; i < this.rainN; i++) {
+            const o = i * 6;
+            p[o + 1] -= fall; p[o + 4] -= fall;
+            if (p[o + 4] < 0) { const x = (Math.random() - 0.5) * 70, z = (Math.random() - 0.5) * 70; p[o] = p[o + 3] = x; p[o + 2] = p[o + 5] = z; p[o + 1] = 30; p[o + 4] = 29.45; }
+        }
+        this.rain.geometry.attributes.position.needsUpdate = true;
+    }
+
     clear() { this.marks.count = 0; this.markNext = 0; this.alpha.fill(0); this.life.fill(0); this.last.clear(); }
 
     addMark(x, y, z, x2, z2) {
@@ -68,7 +93,7 @@ export class Effects {
         for (let k = 0; k < 4; k++) {
             const t = car.tires[k], [wx, wz] = car.wheelPos(k), id = key + ':' + k;
             const onTrack = t.surface === 'asfalto' || t.surface === 'zebra';
-            const sliding = onTrack && v > 4 && (t.lock || t.spin || t.slip > 0.92);
+            const sliding = onTrack && !this.wet && v > 4 && (t.lock || t.spin || t.slip > 0.92);
             const prev = this.last.get(id);
             if (sliding && prev && prev.on) {
                 if (Math.hypot(wx - prev.x, wz - prev.z) > 0.6) { this.addMark(prev.x, y, prev.z, wx, wz); this.last.set(id, { x: wx, z: wz, on: true }); }
@@ -76,6 +101,11 @@ export class Effects {
             if (sliding && Math.random() < dt * (t.lock || t.spin ? 40 : 14)) {
                 const c = 0.82 + Math.random() * 0.1;
                 this.emit(wx, y + 0.25, wz, (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), (Math.random() - 0.5) * 1.5, c, c, c, 0.35, 0.9, 1.6, 1.8);
+            }
+            // spray de água atrás das rodas na chuva
+            if (this.wet && onTrack && v > 12 && k >= 2 && Math.random() < dt * Math.min(40, v * 0.7)) {
+                const [fx, fz] = car.forward(), c = 0.78 + Math.random() * 0.1;
+                this.emit(wx - fx * 0.4, y + 0.35, wz - fz * 0.4, -fx * v * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.4, -fz * v * 0.25 + (Math.random() - 0.5) * 2, c, c, c + 0.03, 0.18, 1.1, 0.75, 2.6);
             }
             if (!onTrack && v > 7 && Math.random() < dt * Math.min(50, v * 1.4)) {
                 const grass = t.surface === 'grama';

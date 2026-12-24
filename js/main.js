@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { DT } from './physics.js';
 import { Track, TRACKS } from './track.js';
-import { buildWorld } from './scene.js';
+import { buildWorld, applyAtmosphere } from './scene.js';
 import { createCar } from './carmodel.js';
 import { Input, calibrateWheel } from './input.js';
 import { Sound } from './audio.js';
@@ -12,13 +12,14 @@ import { GhostRecorder, loadBest, saveBest, ghostAt, ghostTimeAt } from './ghost
 import { Race } from './race.js';
 import { ReplayRecorder, tvCameras } from './replay.js';
 import { Effects } from './effects.js';
+import { QualiSim } from './qualify.js';
 import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
 
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', vibration: true, autoQuality: true, halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -77,6 +78,7 @@ function loadTrack(id) {
     scene = world.scene;
     scene.add(playerModel.root, ghostModel.root);
     st.fx = new Effects(scene, track, settings.quality);
+    previewAtmosphere();
     hudMap = mapPath($('hMapa'));
     const m = mapPath($('pistaMapa'), 14); m.car.style.display = 'none'; m.ghost.style.display = 'none';
 }
@@ -93,16 +95,27 @@ function assistsFromSettings() {
 
 function clearAiModels() { for (const { model } of aiModels) scene.remove(model.root); aiModels = []; }
 
-function startSession(mode, champ = false) {
+// clima da prévia no menu (sorteado aparece seco até a largada)
+function previewAtmosphere() {
+    const w = settings.weather === 'chuva' ? 'chuva' : 'seco';
+    applyAtmosphere(world, renderer, w, settings.time);
+    st.fx.setRain(w === 'chuva', settings.quality);
+}
+function startSession(mode, champ = false, keepWeather = false) {
     st.mode = mode;
+    if (!(mode === 'relogio' && champ)) st.qsim = null;   // fora da classificação
+    // clima da sessão: sorteado = 35% de chance de chuva (mantido da classificação para a corrida)
+    if (!keepWeather || !st.weather) st.weather = settings.weather === 'aleatorio' ? (Math.random() < 0.35 ? 'chuva' : 'seco') : settings.weather;
+    applyAtmosphere(world, renderer, st.weather, settings.time);
+    st.fx.setRain(st.weather === 'chuva', settings.quality);
     st.champ = champ ? loadSeason() : null;
     st.champSaved = false;
     st.best = loadBest(track.id);
     clearAiModels();
     const c = st.champ;
     st.race = new Race(track, c
-        ? { mode, laps: c.laps, gridOrder: gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO }
-        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO });
+        ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather }
+        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather });
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
         const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number });
@@ -119,12 +132,13 @@ function startSession(mode, champ = false) {
     st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null;
     world.racingLine.visible = !!settings.line;
     showScreen('play');
-    $('hModo').textContent = mode === 'relogio' ? 'Contra o relógio' : mode === 'corrida' ? 'Corrida' : 'Treino livre';
+    $('hModo').textContent = (mode === 'relogio' ? 'Contra o relógio' : mode === 'corrida' ? 'Corrida' : 'Treino livre') + (st.weather === 'chuva' ? ' · chuva' : '');
     $('hDeltaCaixa').classList.toggle('escondido', mode !== 'relogio');
     $('hTorre').classList.toggle('escondido', mode !== 'corrida');
     $('hLargada').classList.toggle('escondido', mode !== 'corrida');
     sound.start();
-    if (mode === 'relogio') toast('Volta de saída: o cronômetro começa na linha');
+    if (st.weather === 'chuva') toast('Pista molhada: freie antes e acelere com cuidado', 4);
+    else if (mode === 'relogio') toast('Volta de saída: o cronômetro começa na linha');
     else if (mode === 'treino') toast('Treino livre: boa pilotagem!');
 }
 
@@ -138,7 +152,13 @@ function handleEvents() {
         else if (ev.type === 'largada') { sound.beep(880, 0.35); st.goT = 1.2; }
         else if (ev.type === 'batida' || ev.type === 'muro') { sound.hit(Math.min(1, ev.v / 18)); input.rumble(Math.min(1, ev.v / 12), 0.6, 220); }
         else if (ev.type === 'volta' && ev.entity.isPlayer) {
-            if (st.mode !== 'corrida') {
+            if (st.qsim) {
+                st.qLaps++;
+                if (ev.valid && (st.qBest == null || ev.time < st.qBest)) st.qBest = ev.time;
+                toast(`Volta ${st.qLaps} de 3 · ${ev.valid ? fmt(ev.time) : 'inválida'}${st.qBest != null ? '  ·  seu melhor ' + fmt(st.qBest) : ''}`, 4);
+                if (ev.valid && (!st.best || ev.time < st.best.time)) { saveBest(track.id, ev.time, rec.frames, ev.splits); st.best = loadBest(track.id); }
+                if (st.qLaps >= 3) finishQuali();
+            } else if (st.mode !== 'corrida') {
                 if (ev.valid && (!st.best || ev.time < st.best.time)) {
                     const prev = st.best ? st.best.time : null;
                     saveBest(track.id, ev.time, rec.frames, ev.splits);
@@ -336,8 +356,9 @@ function showResults() {
     if (st.champ && !st.champSaved) {
         // guarda o resultado na temporada (uma vez só)
         pts = addResult(st.champ, track.id, rows.map((e) => e.driver.short), fastestE && fastestE.driver.short);
-        saveSeason(st.champ); st.champSaved = true; st.champPts = pts;
+        saveSeason(st.champ); st.champSaved = true; st.champPts = pts; st.qualiOrder = null;
     } else if (st.champ) pts = st.champPts;
+    $('resBotoesQuali').classList.add('escondido');
     $('resBotoes').classList.toggle('escondido', !!st.champ);
     $('resBotoesCamp').classList.toggle('escondido', !st.champ);
     $('resTabela').classList.toggle('com-pontos', !!pts);
@@ -356,6 +377,27 @@ function showResults() {
     showScreen('resultado');
 }
 
+// ── retrovisores: câmera olhando para trás, desenhada numa textura pequena ──
+let mirrorRT = null, mirrorCam = null, mirrorTick = 0;
+function renderMirrors(car) {
+    if (!mirrorRT) {
+        mirrorRT = new THREE.WebGLRenderTarget(384, 128);
+        mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
+        mirrorCam = new THREE.PerspectiveCamera(34, 3, 0.5, 900);
+    }
+    if ((mirrorTick = (mirrorTick + 1) % 2) !== 0) return;   // um quadro sim, um não
+    playerModel.body.updateMatrixWorld(true);
+    tmpA.set(0, 1.05, -0.3); playerModel.body.localToWorld(tmpA);
+    tmpB.set(0, 0.75, -30); playerModel.body.localToWorld(tmpB);
+    mirrorCam.position.copy(tmpA); mirrorCam.lookAt(tmpB);
+    playerModel.root.visible = false;
+    renderer.setRenderTarget(mirrorRT);
+    renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(null);
+    playerModel.root.visible = true;
+    void car;
+}
+
 // ── telas ──
 function showScreen(name) {
     st.screen = name;
@@ -363,6 +405,7 @@ function showScreen(name) {
     $('hud').classList.toggle('escondido', !(name === 'play' || name === 'pause'));
     $('toque').classList.toggle('escondido', !(TOUCH && name === 'play'));
     $('replay').classList.toggle('escondido', name !== 'replay');
+    if (name === 'pause') document.querySelector('#pausa [data-acao="reiniciar"]').textContent = st.qsim ? 'Encerrar a classificação' : st.mode === 'corrida' ? 'Recomeçar a corrida' : 'Recomeçar a volta';
     document.body.classList.toggle('jogando', name === 'play');
     if (TOUCH && name === 'play' && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
 }
@@ -376,6 +419,7 @@ function menuInfo() {
     $('pistaRecorde').textContent = b ? fmt(b.time) : 'sem tempo';
 }
 function idleCar() {
+    if (st.fx) previewAtmosphere();
     // no menu: só o seu carro, parado no grid
     clearAiModels();
     st.race = new Race(track, { mode: 'treino', assists: assistsFromSettings() });
@@ -394,6 +438,7 @@ function renderCamp() {
           <div class="grupo"><span class="rotulo">ADVERSÁRIOS</span><div class="tres">${opt('campOpponents', [[5, '5'], [11, '11'], [19, '19']])}</div></div>
           <div class="grupo"><span class="rotulo">VOLTAS POR CORRIDA</span><div class="tres">${opt('campLaps', [[3, '3'], [5, '5'], [10, '10']])}</div></div>
           <div class="grupo"><span class="rotulo">DIFICULDADE</span><div class="tres">${opt('campDifficulty', [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']])}</div></div>
+          <div class="grupo"><span class="rotulo">CLASSIFICAÇÃO ANTES DE CADA CORRIDA</span><div class="dois">${opt('campQuali', [[true, 'Sim (até 3 voltas)'], [false, 'Não']])}</div></div>
           <div class="botoes"><button class="principal" data-campacao="comecar">Começar a temporada</button><button data-campacao="voltar">Voltar</button></div>`;
     } else {
         const ds = driverStandings(season), ts = teamStandings(season), R = season.tracks.length;
@@ -411,11 +456,11 @@ function renderCamp() {
           <div class="botoes">${season.done ? '<button class="principal" data-campacao="nova">Nova temporada</button>' : `<button class="principal" data-campacao="correr">Correr a etapa ${season.round + 1}</button>`}
             <button data-campacao="abandonar">${campConfirm ? 'Tem certeza? Clique de novo' : season.done ? 'Apagar temporada' : 'Abandonar a temporada'}</button><button data-campacao="voltar">Voltar ao menu</button></div>`;
     }
-    el.querySelectorAll('[data-camp]').forEach((b) => b.onclick = () => { settings[b.dataset.camp] = /^\d+$/.test(b.dataset.v) ? +b.dataset.v : b.dataset.v; saveSettings(settings); renderCamp(); });
+    el.querySelectorAll('[data-camp]').forEach((b) => b.onclick = () => { const v = b.dataset.v; settings[b.dataset.camp] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; saveSettings(settings); renderCamp(); });
     el.querySelectorAll('[data-campacao]').forEach((b) => b.onclick = () => {
         const a = b.dataset.campacao;
-        if (a === 'comecar' || a === 'nova') { saveSeason(newSeason(TRACK_IDS, { opponents: settings.campOpponents, laps: settings.campLaps, difficulty: settings.campDifficulty })); campConfirm = false; renderCamp(); }
-        else if (a === 'correr') { const s = loadSeason(); if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]); startSession('corrida', true); }
+        if (a === 'comecar' || a === 'nova') { saveSeason(Object.assign(newSeason(TRACK_IDS, { opponents: settings.campOpponents, laps: settings.campLaps, difficulty: settings.campDifficulty }), { quali: !!settings.campQuali })); campConfirm = false; renderCamp(); }
+        else if (a === 'correr') { const s = loadSeason(); if (s.quali !== false) { startQuali(); return; } if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]); st.qualiOrder = null; startSession('corrida', true); }
         else if (a === 'abandonar') { if (campConfirm) { saveSeason(null); campConfirm = false; } else campConfirm = true; renderCamp(); }
         else if (a === 'voltar') { campConfirm = false; if (track.id !== settings.track) { loadTrack(settings.track); } idleCar(); showScreen('menu'); menuInfo(); }
     });
@@ -431,6 +476,12 @@ function renderPrep() {
             b.onclick = () => { settings[key] = /^\d+$/.test(b.dataset.v) ? +b.dataset.v : b.dataset.v; saveSettings(settings); renderPrep(); };
         });
     });
+}
+function renderClima() {
+    document.querySelectorAll('[data-clima]').forEach((g) => g.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('ativo', settings[g.dataset.clima] === b.dataset.v);
+        b.onclick = () => { settings[g.dataset.clima] = b.dataset.v; saveSettings(settings); renderClima(); previewAtmosphere(); };
+    }));
 }
 document.querySelectorAll('[data-pista]').forEach((b) => b.addEventListener('click', () => {
     const k = (TRACK_IDS.indexOf(track.id) + +b.dataset.pista + TRACK_IDS.length) % TRACK_IDS.length;
@@ -449,8 +500,10 @@ document.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('clic
     else if (a === 'ajustes') { st.returnTo = st.screen === 'pause' ? 'pause' : 'menu'; renderSettings(); showScreen('ajustes'); }
     else if (a === 'voltar') { saveSettings(settings); if (st.race) Object.assign(st.race.player.car.assists, assistsFromSettings()); world.racingLine.visible = !!settings.line; showScreen(st.returnTo); if (st.returnTo === 'menu') menuInfo(); }
     else if (a === 'continuar') showScreen('play');
-    else if (a === 'reiniciar') startSession(st.mode, !!st.champ);
-    else if (a === 'sair') { idleCar(); showScreen('menu'); menuInfo(); }
+    else if (a === 'reiniciar' && st.qsim) { finishQuali(); showScreen('play'); }
+    else if (a === 'reiniciar') startSession(st.mode, !!st.champ, !!st.champ);
+    else if (a === 'quali-largar') startSession('corrida', true, true);
+    else if (a === 'sair') { st.qsim = null; idleCar(); showScreen('menu'); menuInfo(); }
     else if (a === 'ver-replay') startReplay();
 }));
 
@@ -491,6 +544,8 @@ function renderSettings() {
     });
     const aq = $('optAuto'); aq.checked = !!settings.autoQuality;
     aq.onchange = () => { settings.autoQuality = aq.checked; resScale = 1; applyQuality(); saveSettings(settings); };
+    const mi = $('optEspelhos'); mi.checked = !!settings.mirrors;
+    mi.onchange = () => { settings.mirrors = mi.checked; saveSettings(settings); };
     const sh = $('optSombras'); sh.checked = !!settings.shadows;
     sh.onchange = () => { settings.shadows = sh.checked; renderer.shadowMap.enabled = sh.checked; world.sun.castShadow = sh.checked; scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); saveSettings(settings); };
     const vol = $('optVolume'); vol.value = settings.volume;
@@ -533,6 +588,34 @@ function autoBrake(cmd, e) {
     return cmd;
 }
 
+// ── classificação (campeonato) ──
+function startQuali() {
+    const s = loadSeason();
+    if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]);
+    st.qualiOrder = null;
+    startSession('relogio', true);
+    st.qsim = new QualiSim(track, s.field.slice(1), s.difficulty, st.weather);
+    st.qBest = null; st.qLaps = 0; st.qFinishing = false;
+    $('hModo').textContent = 'Classificação' + (st.weather === 'chuva' ? ' · chuva' : '');
+    toast('Classificação: até 3 voltas lançadas, vale a melhor', 4);
+}
+function finishQuali() { if (st.qsim && !st.qFinishing) { st.qFinishing = true; } }
+function showQualiResults() {
+    const s = st.champ, sim = st.qsim;
+    const rows = s.field.map((sh) => ({ sh, d: driverByShort(sh), t: sh === 'VOC' ? st.qBest : sim.times[sh] }));
+    rows.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
+    st.qualiOrder = rows.map((r) => r.sh);
+    const pos = st.qualiOrder.indexOf('VOC') + 1, best = rows[0].t;
+    $('resTitulo').textContent = 'CLASSIFICAÇÃO · ' + (pos === 1 ? 'POLE POSITION!' : pos + 'º NO GRID');
+    $('resSub').textContent = 'Etapa ' + (s.round + 1) + ' de ' + s.tracks.length + ' · ' + track.name + (st.weather === 'chuva' ? ' · chuva' : '');
+    $('resTabela').classList.remove('com-pontos');
+    $('resTabela').innerHTML = '<div><span>POS</span><span>PILOTO</span><span>EQUIPE</span><span>TEMPO</span><span>DIFERENÇA</span></div>' + rows.map((r, k) =>
+        `<div class="${r.sh === 'VOC' ? 'voce' : ''}"><span>${k + 1}º</span><span><i style="background:${teamColor(TEAMS_LIST[r.d.team])}"></i>${r.d.name}</span><span class="cinza">${TEAMS_LIST[r.d.team].name}</span><span>${r.t != null ? fmt(r.t) : 'sem tempo'}</span><span>${k && r.t != null ? fmt(r.t - best, true) : ''}</span></div>`).join('');
+    for (const [id, on] of [['resBotoes', false], ['resBotoesCamp', false], ['resBotoesQuali', true]]) $(id).classList.toggle('escondido', !on);
+    st.qsim = null;
+    showScreen('resultado');
+}
+
 // ── replay ──
 const rp = { t: 0, speed: 1, playing: true, cam: 'tv', focus: 0, camIdx: -1, camHold: 0, from: 'resultado', drag: false };
 const RP_SPEEDS = [0.25, 0.5, 1, 2, 4], RP_CAMS = { tv: 'TV', perseguicao: 'ATRÁS', bordo: 'A BORDO' };
@@ -541,6 +624,7 @@ function startReplay() {
     rp.from = st.screen; rp.t = 0; rp.playing = true; rp.speed = 1; rp.cam = 'tv'; rp.camIdx = -1;
     rp.focus = st.race.entities.indexOf(st.race.player);
     ghostModel.root.visible = false;
+    playerModel.setMirrorTexture(null);
     showScreen('replay'); rpUi();
 }
 function rpUi() {
@@ -599,7 +683,8 @@ function replayFrame(dt) {
         camera.position.copy(tmpA); camera.lookAt(tmpB); camera.fov = 70;
     }
     camera.updateProjectionMatrix();
-    world.sun.position.set(f.x - 120, fy + 260, f.z + 90); world.sun.target.position.set(f.x, fy, f.z);
+    world.sun.position.set(f.x + world.sunOffset.x, fy + world.sunOffset.y, f.z + world.sunOffset.z); world.sun.target.position.set(f.x, fy, f.z);
+    st.fx.rainUpdate(dt, camera.position);
     if (!rp.drag) $('rpLinha').value = String(Math.round(rp.t / Math.max(0.01, rec.duration) * 1000));
     setText($('rpTempo'), fmt(rp.t).replace(/,\d+$/, '') + ' / ' + fmt(rec.duration).replace(/,\d+$/, ''));
     sound.update({ rpm: f.rpm, speed: f.kmh / 3.6, kmh: f.kmh, gear: 5, tires: [], drs: false }, rp.playing ? 0.7 : 0, !rp.playing);
@@ -641,6 +726,13 @@ function frame(now) {
         if (st.goT > 0) st.goT -= dt;
         if (st.resultsT > 0 && (st.resultsT -= dt) <= 0) st.finishing = 0;
     } else if (st.screen === 'pause' && cmd.pause) showScreen('play');
+    // classificação: os adversários fazem as voltas deles aos poucos, sem travar o jogo
+    if (st.qsim && st.screen === 'play') {
+        if (st.qFinishing) {
+            if (st.qsim.run(20000)) showQualiResults();
+            else toast('Fechando os tempos dos adversários…', 1);
+        } else st.qsim.run(1500);
+    }
     // depois da sua chegada: os outros completam a volta em alta velocidade, sem desenhar
     if (st.finishing != null && st.screen === 'play') {
         const r = st.race;
@@ -671,8 +763,15 @@ function frame(now) {
     if (st.mode === 'relogio' && (st.screen === 'play' || st.screen === 'pause') && p.lap > 0 && st.best) gp = ghostAt(st.best, race.time - p.lapStart);
     ghostModel.root.visible = !!gp;
     if (gp) ghostModel.place(gp);
-    world.sun.position.set(pp.x - 120, y + 260, pp.z + 90); world.sun.target.position.set(pp.x, y, pp.z);
+    world.sun.position.set(pp.x + world.sunOffset.x, y + world.sunOffset.y, pp.z + world.sunOffset.z); world.sun.target.position.set(pp.x, y, pp.z);
+    st.fx.rainUpdate(dt, camera.position);
+    // luz traseira piscando na chuva (obrigatória nos carros de fórmula)
+    const blink = st.weather === 'chuva' && (st.screen === 'play' || st.screen === 'pause') && (now / 1000 * 4) % 1 < 0.5;
+    for (const m of [playerModel, ...aiModels.map((x) => x.model)]) { m.redMat.emissive.setHex(blink ? 0xff1a1a : 0); m.redMat.emissiveIntensity = 4; }
     updateCamera(dt, pp.x, y, pp.z, pp.yaw, car);
+    const useMirrors = settings.mirrors && st.cam === 'cockpit' && (st.screen === 'play' || st.screen === 'pause');
+    if (useMirrors) renderMirrors(car);
+    playerModel.setMirrorTexture(useMirrors ? mirrorRT.texture : null);
     if (st.screen === 'play' || st.screen === 'pause') {
         updateHud();
         if (st.cam === 'cockpit' && (dispT += dt) > 0.07) { dispT = 0; drawWheelDisplay(); }
@@ -714,6 +813,7 @@ loadTrack(settings.track);
 idleCar();
 menuInfo();
 renderSettings();
+renderClima();
 $('carregando').classList.add('escondido');
 showScreen('menu');
 if (params.get('modo')) startSession(['relogio', 'corrida'].includes(params.get('modo')) ? params.get('modo') : 'treino');

@@ -182,7 +182,7 @@ export class Car {
             const wvy = front ? -cvx * sinD + cvy * cosD : cvy;
             const alpha = Math.atan2(wvy, Math.max(Math.abs(wvx), vxEff * 0.5) );
             t.alpha = alpha;
-            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * (1 - 0.18 * t.wear) * surf.mu;
+            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * (1 - 0.18 * t.wear) * surf.mu * (env.grip ?? 1);   // env.grip: pista molhada
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
             const Ba = s.pacB * alpha;

@@ -74,7 +74,8 @@ export function buildWorld(track, renderer, settings) {
     }));
     scene.add(sky);
     // luz do sol e do céu
-    scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x4a5a3a, 0.9));
+    const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x4a5a3a, 0.9);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-300, 420, 200);
     sun.castShadow = !!settings.shadows;
@@ -275,5 +276,27 @@ export function buildWorld(track, renderer, settings) {
     racingLine.visible = !!settings.line;
     scene.add(racingLine);
 
-    return { scene, sun, racingLine };
+    return { scene, sun, racingLine, sky, hemi, road, sunOffset: new THREE.Vector3(-120, 260, 90) };
+}
+
+// Clima e horário: céu, neblina, luzes e asfalto molhado
+const ATMOS = {
+    'seco-dia':     { top: '#3E6FA8', mid: '#C9D6E0', bottom: '#8A9A88', fog: '#C9D6E0', near: 250, far: 2400, hemi: [0xdfe9f5, 0x4a5a3a, 0.9], sun: [0xfff1dc, 2.2], sunPos: [-120, 260, 90], exp: 1.05 },
+    'seco-tarde':   { top: '#27396B', mid: '#F2AE72', bottom: '#6E6450', fog: '#E3A57C', near: 220, far: 1900, hemi: [0xffd6b8, 0x3a3428, 0.62], sun: [0xffa860, 2.0], sunPos: [-300, 75, 170], exp: 1.0 },
+    'chuva-dia':    { top: '#5B6470', mid: '#A2AAB3', bottom: '#5E665E', fog: '#9EA6AF', near: 40, far: 850, hemi: [0xcbd3dc, 0x3c4438, 1.05], sun: [0xe2e8ef, 0.5], sunPos: [-120, 260, 90], exp: 0.98 },
+    'chuva-tarde':  { top: '#2C313A', mid: '#6E6561', bottom: '#3A3832', fog: '#625C59', near: 35, far: 650, hemi: [0xc4bcb4, 0x2e2c28, 1.0], sun: [0xd89870, 0.5], sunPos: [-300, 90, 170], exp: 1.02 },
+};
+export function applyAtmosphere(world, renderer, weather = 'seco', time = 'dia') {
+    const a = ATMOS[weather + '-' + time] || ATMOS['seco-dia'];
+    const u = world.sky.material.uniforms;
+    u.top.value.set(a.top); u.mid.value.set(a.mid); u.bottom.value.set(a.bottom);
+    world.scene.fog.color.set(a.fog); world.scene.fog.near = a.near; world.scene.fog.far = a.far;
+    world.hemi.color.set(a.hemi[0]); world.hemi.groundColor.set(a.hemi[1]); world.hemi.intensity = a.hemi[2];
+    world.sun.color.set(a.sun[0]); world.sun.intensity = a.sun[1];
+    world.sunOffset.set(...a.sunPos);
+    renderer.toneMappingExposure = a.exp;
+    // asfalto molhado: mais escuro e brilhante (reflete o céu)
+    const m = world.road.material, wet = weather === 'chuva';
+    m.roughness = wet ? 0.38 : 0.92; m.metalness = wet ? 0.12 : 0; m.color.set(wet ? 0x9aa0a8 : 0xffffff);
+    m.needsUpdate = true;
 }

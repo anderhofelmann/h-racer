@@ -19,6 +19,10 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 |---|---|
 | ![Tabela do campeonato](docs/campeonato.png) | ![Replay com câmera na beira da pista](docs/replay.png) |
 
+| Chuva | Fim de tarde |
+|---|---|
+| ![Corrida na chuva com spray](docs/chuva.png) | ![Corrida no fim de tarde](docs/tarde.png) |
+
 | No celular |
 |---|
 | ![Controles de toque no celular deitado](docs/celular.png) |
@@ -27,6 +31,10 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Clima e horário:** chuva (menos aderência para todos, spray atrás dos carros, asfalto brilhando, céu fechado e luz traseira piscando) e corridas no fim de tarde. Escolha Seco, Chuva ou Sorteado e Dia ou Fim de tarde no cartão da pista.
+- **Retrovisores funcionando** na câmera do cockpit (dá para desligar em Ajustes).
+- **Classificação no campeonato:** antes de cada etapa, até 3 voltas lançadas; os adversários fazem as voltas deles na mesma física e o melhor tempo de cada um define o grid.
+- **Curvas finais do Vale Verde e do Porto alargadas:** tinham um "cotovelo" que fazia carros escaparem.
 - **Limites de pista na corrida:** passar com as quatro rodas para fora numa curva dá aviso; a cada 3 avisos, +5 s no tempo final (aparece no resultado e conta no campeonato).
 - **Marcas de pneu** no asfalto, **fumaça** quando a roda trava ou patina e **poeira/grama** quando o carro sai da pista.
 - **Som dos adversários** por perto, com o efeito de aproximação (Doppler).

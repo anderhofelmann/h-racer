@@ -41,6 +41,10 @@ export class Race {
             else if (opts.autopilot) { e.ai = new AIDriver(e, track, 'dificil'); e.ai.pace = 0.97; e.ai.reaction = 0.15; } // piloto automático (testes)
         });
         this.player = this.entities.find((e) => e.isPlayer);
+        // chuva: menos aderência para todos (os adversários também tiram o pé)
+        this.weather = opts.weather || 'seco';
+        this.grip = this.weather === 'chuva' ? 0.74 : 1;
+        for (const e of this.entities) if (e.ai) e.ai.grip = this.grip;
         // largada: luzes acendem uma a uma; na corrida os carros esperam parados
         this.phase = race ? 'grid' : 'running';
         this.lights = 0;
@@ -123,6 +127,7 @@ export class Race {
                 slope: tr.slope(e.idx, fx, fz),
                 drsZone: tr.inDrs(e.idx) && (this.mode !== 'corrida' || (e.drsOk && e.lap >= 2)),
                 draft,
+                grip: this.grip,
             };
             // na corrida, a asa móvel só vale até 1 s atrás de outro carro (medido ao entrar na zona)
             if (!tr.inDrs(e.idx)) e.drsOk = this.mode !== 'corrida' || gapT < 1.0;
@@ -209,7 +214,7 @@ export class Race {
         const [fx, fz] = car.forward(), [lx, lz] = car.left();
         const dx = tr.lineX[j] - car.x, dz = tr.lineZ[j] - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
-        const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * 0.12) + k) % tr.n])) * 0.97;
+        const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * (0.12 / this.grip)) + k) % tr.n])) * 0.97 * Math.sqrt(this.grip);
         return { steer: Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
     }
 }

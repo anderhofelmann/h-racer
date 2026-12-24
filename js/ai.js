@@ -64,7 +64,8 @@ export class AIDriver {
         const half = tr.width / 2 - 1.3;
         // ritmo com pequena variação (ninguém é um robô)
         const pace = this.pace * (1 + 0.006 * Math.sin(raceTime * 0.13 + this.phase));
-        let target = Math.min(...[0, 4, 8, 14, 20, 26].map((k) => tr.refSpeed[(i + Math.round(v * 0.12) + k) % N])) * pace;
+        const g = this.grip ?? 1;   // na chuva: curvas mais lentas e freadas mais cedo
+        let target = Math.min(...[0, 4, 8, 14, 20, 26].map((k) => tr.refSpeed[(i + Math.round(v * 0.12 / g) + k) % N])) * pace * Math.sqrt(g) * (g < 1 ? 0.96 : 1);
         // carros à frente: ultrapassar pelo lado livre, ou esperar
         let wantOff = null, follow = Infinity;
         for (const o of entities) {

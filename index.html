@@ -43,6 +43,10 @@
       <div><b id="pistaRecorde" class="azul">–</b>seu recorde</div>
     </div>
     <div class="dois"><button data-pista="-1" aria-label="Pista anterior">Anterior</button><button data-pista="1" aria-label="Próxima pista">Próxima</button></div>
+    <span class="rotulo">CLIMA</span>
+    <div class="tres" data-clima="weather"><button data-v="seco">Seco</button><button data-v="chuva">Chuva</button><button data-v="aleatorio">Sorteado</button></div>
+    <span class="rotulo">HORÁRIO</span>
+    <div class="dois" data-clima="time"><button data-v="dia">Dia</button><button data-v="tarde">Fim de tarde</button></div>
   </aside>
   <footer class="rodape">Teclado: setas ou W A S D · controle ou volante: conecte e aperte um botão · celular: deite a tela</footer>
 </section>
@@ -72,6 +76,7 @@
     <h2 id="resTitulo">RESULTADO</h2>
     <div class="cinza" id="resSub"></div>
     <div class="dois" id="resBotoes"><button class="principal" data-acao="correr-de-novo">Correr de novo</button><button data-acao="ver-replay">Ver o replay</button><button data-acao="sair">Voltar ao menu</button></div>
+    <div class="dois escondido" id="resBotoesQuali"><button class="principal" data-acao="quali-largar">Ir para a largada</button><button data-acao="sair">Voltar ao menu</button></div>
     <div class="dois escondido" id="resBotoesCamp"><button class="principal" data-acao="camp-continuar">Ver o campeonato</button><button data-acao="ver-replay">Ver o replay</button></div>
     <div class="tabela-res" id="resTabela"></div>
   </div>
@@ -102,6 +107,7 @@
         <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
         <div class="tres"><button data-qualidade="1.5">Alta</button><button data-qualidade="1">Média</button><button data-qualidade="0.7">Leve</button></div>
         <label class="chave"><span>Ajuste automático (mantém o jogo fluido)</span><input type="checkbox" id="optAuto"><i></i></label>
+        <label class="chave"><span>Retrovisores no cockpit</span><input type="checkbox" id="optEspelhos"><i></i></label>
         <label class="chave"><span>Sombras</span><input type="checkbox" id="optSombras"><i></i></label>
         <label class="faixa"><span>Volume</span><input type="range" id="optVolume" min="0" max="1" step="0.05"></label>
       </div>
@@ -189,6 +195,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>

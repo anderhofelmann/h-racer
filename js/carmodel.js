@@ -150,6 +150,17 @@ export function createCar(opts = {}) {
         add(new THREE.BoxGeometry(0.16, 0.07, 0.04), M.carbon, s * 0.44, 0.66, 0.62);
         add(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 5), M.carbon, s * 0.36, 0.62, 0.62).rotation.z = Math.PI / 2;
     }
+    // espelhos dos retrovisores (mostram a imagem da câmera de trás, só na visão do cockpit)
+    const mirrors = [];
+    for (const s of [1, -1]) {
+        const g = new THREE.PlaneGeometry(0.15, 0.062);
+        const uv = g.attributes.uv;
+        // espelho esquerdo mostra a metade direita da imagem de trás (invertida), e vice-versa
+        for (let i = 0; i < uv.count; i++) { const u = uv.getX(i); uv.setX(i, s > 0 ? (u === 0 ? 1 : 0.5) : (u === 0 ? 0.5 : 0)); }
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xdfe6ee }));
+        m.rotation.y = Math.PI; m.position.set(s * 0.44, 0.66, 0.597); m.visible = false;
+        body.add(m); mirrors.push(m);
+    }
     // número no bico
     const numMat = new THREE.MeshStandardMaterial({ map: numberTexture(opts.number ?? 7, '#' + paint.getHexString(), '#15181d'), transparent: ghost, opacity: ghost ? 0.3 : 1, roughness: 0.4 });
     const num = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), numMat);
@@ -198,6 +209,8 @@ export function createCar(opts = {}) {
     }
     let spinAngle = 0, isLow = false;
     return {
+        redMat: M.red,
+        setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
         // modo do halo visto de dentro: 'olhos' (como o piloto vê), 'solido' ou 'escondido'; null = visto de fora
         setHaloView(mode) {
             if (ghost) return;
