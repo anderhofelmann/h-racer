@@ -374,10 +374,12 @@ export function createCar(opts = {}) {
         const pivot = new THREE.Group(); pivot.position.set(x, s.wheelR * 0.965 + 0.012, z); pivot.scale.y = 0.965; root.add(pivot);
         const spin = new THREE.Group(); pivot.add(spin);
         const tire = new THREE.Mesh(tireGeometry(s.wheelR, w), M.tire);
-        // faixa na lateral do pneu, na cor do composto (macio vermelho, médio amarelo, duro branco, chuva azul)
-        if (!ghost) for (const side of [1, -1]) {
-            const band = new THREE.Mesh(new THREE.TorusGeometry(s.wheelR * 0.9, 0.014, 6, 40), compoundMat);
-            band.rotation.y = Math.PI / 2; band.position.x = side * (w / 2 + 0.002); spin.add(band);
+        // faixa na lateral externa do pneu, na cor do composto (macio vermelho, médio amarelo, duro branco, chuva azul)
+        // só do lado de fora do carro: um aro fino, perto da borda do pneu
+        if (!ghost) {
+            const side = Math.sign(x);
+            const band = new THREE.Mesh(new THREE.TorusGeometry(s.wheelR * 0.94, 0.0065, 5, 48), compoundMat);
+            band.rotation.y = Math.PI / 2; band.position.x = side * (w / 2 + 0.006); spin.add(band);
         }
         tire.rotation.z = Math.PI / 2; tire.castShadow = !ghost; spin.add(tire);
         const rim = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * (modern ? 0.74 : 0.62), s.wheelR * (modern ? 0.74 : 0.62), w + 0.01, 18), M.rim);
