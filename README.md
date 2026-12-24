@@ -31,6 +31,12 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 
 ### Melhorias depois da etapa 3
 
+- **Visual "Fórmula moderna"** para os carros (Ajustes → Visual dos carros): bico longo e fino, asa dianteira de vários planos, laterais com recorte, assoalho largo, barbatana, asa traseira grande com placas na cor da equipe e rodas com calota. O visual original continua disponível.
+- **Posição bem grande no alto da tela** durante a corrida, piscando verde quando ganha e vermelho quando perde uma posição.
+- **Asa móvel automática** nas ajudas de pilotagem: abre sozinha na zona quando permitido e fecha ao frear.
+- **Chegada de quem leva volta:** depois da bandeirada, cada carro cruza a linha uma vez e fica atrás de quem completou todas as voltas.
+- **Propagandas** de Andersoft, Casas Curitiba e Brise Esquadrias (com os sites) nos guardrails e muros dos três circuitos.
+
 - **Mixer de som** em Ajustes: volumes separados para geral, motor, efeitos, outros carros e rádio, cada um com botão de teste, e "▶ Tudo" para ouvir a mistura completa. Quando o engenheiro fala, os outros sons abaixam sozinhos.
 - **Patrocinadores nas carenagens:** os carros da Höfelmann Racing levam Casas Curitiba (laterais), Brise Esquadrias (tampa do motor) e Andersoft (asa traseira); as outras equipes têm patrocinadores inventados. Os logos ficam em `img/patrocinadores/`.
 - **Propagandas do guardrail** agora leem certo dos dois lados da pista (a da direita estava espelhada).

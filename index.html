@@ -7,7 +7,7 @@
 <meta name="description" content="Simulador de corrida de fórmula no navegador, com física realista.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilo.css?v=2">
+<link rel="stylesheet" href="css/estilo.css?v=3">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0D1016">
 <meta name="mobile-web-app-capable" content="yes">
@@ -119,6 +119,8 @@
       <div class="cartao">
         <span class="rotulo">CÂMERA AO LARGAR</span>
         <div class="dois"><button data-camera="atras">Atrás do carro</button><button data-camera="cockpit">Cockpit</button></div>
+        <span class="rotulo" style="margin-top:6px">VISUAL DOS CARROS</span>
+        <div class="dois"><button data-visual="original">Original</button><button data-visual="moderno">Fórmula moderna</button></div>
         <span class="rotulo" style="margin-top:6px">HALO NO COCKPIT</span>
         <div class="tres"><button data-halo="olhos" title="O pilar some, como o piloto vê com os dois olhos">Como o piloto vê</button><button data-halo="solido">Sólido</button><button data-halo="escondido">Escondido</button></div>
         <span class="rotulo" style="margin-top:6px">GRÁFICOS</span>
@@ -195,6 +197,7 @@
     <div id="hInvalida" class="aviso escondido">VOLTA INVÁLIDA</div>
   </div>
   <div class="caixa torre escondido" id="hTorre"></div>
+  <div class="posicao escondido" id="hPos"></div>
   <div class="largada escondido" id="hLargada"><span></span><span></span><span></span><span></span><span></span></div>
   <div class="caixa delta escondido" id="hDeltaCaixa"><div class="rotulo">VS. MELHOR VOLTA</div><div id="hDelta">–</div></div>
   <div class="caixa mapa"><svg id="hMapa" viewBox="0 0 300 170" aria-label="Mapa da pista"></svg></div>
@@ -231,6 +234,6 @@
   </div>
 </section>
 
-<script type="module" src="js/main.js?v=17"></script>
+<script type="module" src="js/main.js?v=18"></script>
 </body>
 </html>

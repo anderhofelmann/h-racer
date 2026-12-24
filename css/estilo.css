@@ -136,6 +136,15 @@ label.texto input { height: 38px; border-radius: 8px; border: 1px solid var(--li
 .acerto .dois button.principal { background: var(--orange); color: var(--bg); border-color: var(--orange); }
 #hud .dano { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #4A1712; color: #FF9A8C; font: 700 12px 'Barlow Condensed'; letter-spacing: 0.8px; text-align: center; }
 
+/* posição grande na corrida */
+#hud .posicao { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 4px; background: rgba(10, 13, 18, 0.82); border: 1px solid var(--line); border-radius: 14px; padding: 2px 22px 6px; }
+#hud .posicao b { font: italic 800 84px/1 'Barlow Condensed', sans-serif; color: #fff; letter-spacing: 1px; }
+#hud .posicao span { font: 700 30px 'Barlow Condensed', sans-serif; color: var(--muted); }
+#hud .posicao.ganhou { animation: posGanhou 1.6s ease-out; } #hud .posicao.perdeu { animation: posPerdeu 1.6s ease-out; }
+@keyframes posGanhou { 0% { background: #1F8A4C; border-color: #39D98A; } 100% { background: rgba(10, 13, 18, 0.82); } }
+@keyframes posPerdeu { 0% { background: #8A2A1F; border-color: #FF4B3E; } 100% { background: rgba(10, 13, 18, 0.82); } }
+@media (max-height: 520px) { #hud .posicao { top: 56px; padding: 0 14px 3px; } #hud .posicao b { font-size: 54px; } #hud .posicao span { font-size: 20px; } }
+
 /* mixer */
 .mixer { display: flex; flex-direction: column; gap: 6px; }
 .mixer .faixa { display: grid; grid-template-columns: 1fr 40% auto; gap: 10px; }

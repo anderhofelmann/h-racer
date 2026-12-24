@@ -123,46 +123,126 @@ export function createCar(opts = {}) {
     root.add(body);
     const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !ghost; m.receiveShadow = false; parent.add(m); return m; };
 
-    // assoalho e fundo plano
-    add(new THREE.BoxGeometry(1.42, 0.05, 3.5), M.carbon, 0, 0.07, -0.25);
-    // corpo inteiro, liso: bico, monocoque e tampa do motor numa peça só
-    add(loft([
-        { z: 2.98, w: 0.1, h: 0.07, y: 0.2 }, { z: 2.6, w: 0.2, h: 0.14, y: 0.24 }, { z: 2.0, w: 0.32, h: 0.24, y: 0.3 },
-        { z: 1.3, w: 0.52, h: 0.36, y: 0.35 }, { z: 0.75, w: 0.74, h: 0.44, y: 0.38 }, { z: 0.05, w: 0.82, h: 0.5, y: 0.4 },
-        { z: -0.55, w: 0.58, h: 0.62, y: 0.5 }, { z: -1.3, w: 0.44, h: 0.44, y: 0.48 }, { z: -2.0, w: 0.22, h: 0.22, y: 0.42 }, { z: -2.25, w: 0.12, h: 0.12, y: 0.4 },
-    ]), M.paint, 0, 0, 0);
-    // ponta do bico na cor de destaque
-    add(loft([{ z: 3.02, w: 0.07, h: 0.05, y: 0.195 }, { z: 2.85, w: 0.14, h: 0.1, y: 0.215 }, { z: 2.62, w: 0.205, h: 0.145, y: 0.24 }]), M.accent, 0, 0, 0);
-    // laterais (sidepods) arredondadas, com a boca da entrada de ar
-    for (const s of [1, -1]) {
+
+    // ── visual "Fórmula moderna": bico longo, asa dianteira de vários planos, laterais com recorte,
+    //    assoalho largo, barbatana, asa traseira grande e calotas nas rodas ──
+    function tube(p1, p2, r, mat) {
+        const a = new THREE.Vector3(...p1), b2 = new THREE.Vector3(...p2), d = b2.clone().sub(a);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6), mat);
+        m.position.copy(a).add(b2).multiplyScalar(0.5);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+        m.castShadow = !ghost; body.add(m); return m;
+    }
+    function buildModern() {
+        // assoalho largo e preto, mais estreito na frente, com o difusor atrás
+        add(taper(1.96, 0.04, 1.2, 0.04, 3.2), M.carbon, 0, 0.065, -0.45);
+        for (const s of [1, -1]) add(new THREE.BoxGeometry(0.02, 0.07, 2.4), M.carbon, s * 0.97, 0.1, -0.75);
+        const dif = add(new THREE.BoxGeometry(1.0, 0.03, 0.5), M.carbon, 0, 0.16, -2.25); dif.rotation.x = 0.35;
+        // corpo: bico longo e fino, monocoque alto e tampa do motor afinando até a traseira
         add(loft([
-            { z: 0.62, w: 0.3, h: 0.34, y: 0.31 }, { z: 0.35, w: 0.42, h: 0.4, y: 0.32 }, { z: -0.3, w: 0.4, h: 0.36, y: 0.3 },
-            { z: -1.0, w: 0.26, h: 0.24, y: 0.25 }, { z: -1.6, w: 0.1, h: 0.12, y: 0.2 },
-        ], { x0: s * 0.5 }), M.paint, 0, 0, 0);
-        add(loft([{ z: 0.64, w: 0.22, h: 0.26, y: 0.31 }, { z: 0.6, w: 0.24, h: 0.28, y: 0.31 }], { x0: s * 0.5 }), M.carbon, 0, 0, 0);
-        // faixa de destaque na lateral (carros sem patrocinador)
-        if (!opts.sponsors) add(new THREE.BoxGeometry(0.012, 0.06, 0.9), M.accent, s * 0.705, 0.36, -0.05);
+            { z: 3.22, w: 0.12, h: 0.07, y: 0.23 }, { z: 2.8, w: 0.24, h: 0.15, y: 0.3 }, { z: 2.1, w: 0.33, h: 0.22, y: 0.39 },
+            { z: 1.35, w: 0.44, h: 0.32, y: 0.46 }, { z: 0.8, w: 0.6, h: 0.44, y: 0.52 }, { z: 0.15, w: 0.76, h: 0.52, y: 0.53 },
+            { z: -0.35, w: 0.68, h: 0.64, y: 0.57 }, { z: -0.95, w: 0.5, h: 0.56, y: 0.55 }, { z: -1.55, w: 0.33, h: 0.4, y: 0.5 },
+            { z: -2.1, w: 0.18, h: 0.22, y: 0.45 }, { z: -2.42, w: 0.1, h: 0.1, y: 0.43 },
+        ]), M.paint, 0, 0, 0);
+        // pintura: ponta do bico e "espinha" na cor de destaque por cima da tampa do motor
+        add(loft([{ z: 3.26, w: 0.1, h: 0.06, y: 0.228 }, { z: 3.0, w: 0.19, h: 0.12, y: 0.265 }, { z: 2.75, w: 0.245, h: 0.155, y: 0.305 }]), M.accent, 0, 0, 0);
+        add(loft([{ z: -0.45, w: 0.3, h: 0.05, y: 0.885 }, { z: -0.95, w: 0.3, h: 0.05, y: 0.83 }, { z: -1.55, w: 0.22, h: 0.05, y: 0.70 }, { z: -2.1, w: 0.1, h: 0.04, y: 0.556 }, { z: -2.35, w: 0.04, h: 0.03, y: 0.49 }]), M.accent, 0, 0, 0);
+        add(loft([{ z: 2.2, w: 0.1, h: 0.03, y: 0.505 }, { z: 1.4, w: 0.14, h: 0.03, y: 0.62 }, { z: 0.95, w: 0.16, h: 0.03, y: 0.735 }]), M.accent, 0, 0, 0);
+        // laterais com o recorte embaixo (o assoalho aparece por baixo) e a boca alta
+        for (const s of [1, -1]) {
+            add(loft([
+                { z: 0.6, w: 0.3, h: 0.28, y: 0.47 }, { z: 0.3, w: 0.48, h: 0.32, y: 0.47 }, { z: -0.35, w: 0.44, h: 0.28, y: 0.43 },
+                { z: -1.0, w: 0.3, h: 0.2, y: 0.35 }, { z: -1.65, w: 0.12, h: 0.1, y: 0.26 },
+            ], { x0: s * 0.54 }), M.paint, 0, 0, 0);
+            add(loft([{ z: 0.62, w: 0.22, h: 0.2, y: 0.47 }, { z: 0.58, w: 0.24, h: 0.22, y: 0.47 }], { x0: s * 0.54 }), M.carbon, 0, 0, 0);
+            // faixa de destaque descendo pela lateral
+            add(loft([{ z: 0.3, w: 0.36, h: 0.035, y: 0.632 }, { z: -0.35, w: 0.32, h: 0.035, y: 0.572 }, { z: -1.0, w: 0.2, h: 0.03, y: 0.452 }, { z: -1.5, w: 0.08, h: 0.02, y: 0.33 }], { x0: s * 0.54 }), M.accent, 0, 0, 0);
+            // aletas do assoalho na frente das laterais
+            for (let k = 0; k < 3; k++) { const f = add(new THREE.BoxGeometry(0.02, 0.16, 0.34), M.carbon, s * (0.62 + k * 0.1), 0.17, 0.95 - k * 0.06); f.rotation.y = s * 0.25; }
+        }
+        // entrada de ar acima do piloto (arco de proteção) e barbatana até a asa traseira
+        add(loft([{ z: -0.22, w: 0.32, h: 0.3, y: 0.99 }, { z: -0.4, w: 0.3, h: 0.34, y: 0.95 }, { z: -0.8, w: 0.2, h: 0.3, y: 0.88 }, { z: -1.25, w: 0.06, h: 0.12, y: 0.78 }]), M.paint, 0, 0, 0);
+        add(loft([{ z: -0.2, w: 0.22, h: 0.18, y: 0.99 }, { z: -0.23, w: 0.23, h: 0.19, y: 0.99 }]), M.carbon, 0, 0, 0);
+        const fin = add(taper(0.02, 0.36, 0.02, 0.06, 1.5), M.paint, 0, 0.88, -1.55); void fin;
+        // cockpit
+        add(new THREE.BoxGeometry(0.44, 0.06, 0.64), M.carbon, 0, 0.79, 0.32);
+        // asa dianteira: plano principal largo + três planos que sobem para fora, placas nas pontas
+        add(new THREE.BoxGeometry(2.0, 0.025, 0.46), M.carbon, 0, 0.09, 3.02);
+        for (const s of [1, -1]) {
+            [[0.16, 2.94, -0.22, M.accent], [0.21, 2.84, -0.42, M.paint], [0.26, 2.75, -0.62, M.accent]].forEach(([y, z, rx, mat], k) => {
+                const el = add(new THREE.BoxGeometry(0.72 - k * 0.06, 0.02, 0.2), mat, s * (0.62 + k * 0.03), y, z); el.rotation.x = rx; el.rotation.z = -s * 0.06 * (k + 1);
+                if (k === 0) flaps.push(el);
+            });
+            add(new THREE.BoxGeometry(0.025, 0.3, 0.62), M.carbon, s * 1.0, 0.2, 2.9);
+            add(new THREE.BoxGeometry(0.03, 0.04, 0.62), M.accent, s * 1.0, 0.36, 2.9);
+            // suportes do bico até a asa
+            add(new THREE.BoxGeometry(0.02, 0.14, 0.2), M.carbon, s * 0.08, 0.16, 2.98);
+            // suspensão dianteira e traseira (braços e tirantes de carbono)
+            const fx0 = s * 0.22, wx = s * (SPEC.trackF / 2 - 0.12);
+            tube([fx0, 0.48, 1.85], [wx, 0.42, 1.62], 0.014, M.carbon); tube([fx0, 0.48, 1.35], [wx, 0.42, 1.62], 0.014, M.carbon);
+            tube([fx0, 0.3, 1.9], [wx, 0.28, 1.62], 0.014, M.carbon); tube([fx0, 0.3, 1.3], [wx, 0.28, 1.62], 0.014, M.carbon);
+            tube([s * 0.2, 0.56, 1.55], [wx, 0.26, 1.62], 0.012, M.carbon);
+            const rx2 = s * (SPEC.trackR / 2 - 0.14);
+            tube([s * 0.18, 0.44, -1.7], [rx2, 0.42, -1.98], 0.014, M.carbon); tube([s * 0.18, 0.44, -2.25], [rx2, 0.42, -1.98], 0.014, M.carbon);
+            tube([s * 0.18, 0.28, -1.75], [rx2, 0.28, -1.98], 0.014, M.carbon);
+        }
+        // asa traseira grande: plano principal, flap, placas laterais na cor de destaque e asa de baixo
+        add(new THREE.BoxGeometry(1.04, 0.035, 0.36), M.carbon, 0, 0.9, -2.46);
+        const up = add(new THREE.BoxGeometry(1.04, 0.025, 0.22), M.paint, 0, 1.02, -2.36); up.rotation.x = -0.45;
+        for (const s of [1, -1]) {
+            add(new THREE.BoxGeometry(0.025, 0.66, 0.72), M.accent, s * 0.535, 0.78, -2.42);
+            add(new THREE.BoxGeometry(0.03, 0.05, 0.72), M.carbon, s * 0.535, 1.12, -2.42);
+        }
+        add(new THREE.BoxGeometry(0.06, 0.42, 0.1), M.carbon, 0, 0.66, -2.36);
+        add(new THREE.BoxGeometry(0.9, 0.03, 0.22), M.carbon, 0, 0.5, -2.5).rotation.x = -0.2;   // asa de baixo
+        const ex = add(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 10), M.metal, 0, 0.47, -2.5); ex.rotation.x = Math.PI / 2;   // escapamento
+        add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.36, -2.6);   // luz de chuva
     }
-    // entrada de ar acima do piloto
-    add(loft([{ z: -0.2, w: 0.26, h: 0.22, y: 0.88 }, { z: -0.35, w: 0.3, h: 0.34, y: 0.84 }, { z: -0.75, w: 0.22, h: 0.3, y: 0.78 }, { z: -1.15, w: 0.08, h: 0.1, y: 0.72 }]), M.accent, 0, 0, 0);
-    add(loft([{ z: -0.18, w: 0.18, h: 0.15, y: 0.88 }, { z: -0.21, w: 0.19, h: 0.16, y: 0.88 }]), M.carbon, 0, 0, 0);
-    add(new THREE.BoxGeometry(0.03, 0.3, 1.0), M.accent, 0, 0.78, -1.15);
-    // cockpit (abertura) e encosto
-    add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.645, 0.32);
-    // asa dianteira
-    add(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.carbon, 0, 0.11, 2.92);
     const flaps = [];
-    for (const s of [1, -1]) {
-        const fl = add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84); fl.rotation.x = -0.25; flaps.push(fl);
-        add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9);
-    }
-    // asa traseira
-    add(new THREE.BoxGeometry(1.0, 0.04, 0.34), M.accent, 0, 0.92, -2.38);
-    add(new THREE.BoxGeometry(1.0, 0.03, 0.2), M.carbon, 0, 1.04, -2.3).rotation.x = -0.5;
-    for (const s of [1, -1]) add(new THREE.BoxGeometry(0.03, 0.55, 0.62), M.carbon, s * 0.51, 0.78, -2.36);
-    add(new THREE.BoxGeometry(0.05, 0.45, 0.12), M.carbon, 0, 0.62, -2.3);
-    add(new THREE.BoxGeometry(1.0, 0.04, 0.3), M.carbon, 0, 0.34, -2.45);  // asa de baixo / difusor
-    add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.42, -2.56);   // luz de chuva
+    const modern = opts.style === 'moderno';
+    if (!modern) {
+        // assoalho e fundo plano
+        add(new THREE.BoxGeometry(1.42, 0.05, 3.5), M.carbon, 0, 0.07, -0.25);
+        // corpo inteiro, liso: bico, monocoque e tampa do motor numa peça só
+        add(loft([
+            { z: 2.98, w: 0.1, h: 0.07, y: 0.2 }, { z: 2.6, w: 0.2, h: 0.14, y: 0.24 }, { z: 2.0, w: 0.32, h: 0.24, y: 0.3 },
+            { z: 1.3, w: 0.52, h: 0.36, y: 0.35 }, { z: 0.75, w: 0.74, h: 0.44, y: 0.38 }, { z: 0.05, w: 0.82, h: 0.5, y: 0.4 },
+            { z: -0.55, w: 0.58, h: 0.62, y: 0.5 }, { z: -1.3, w: 0.44, h: 0.44, y: 0.48 }, { z: -2.0, w: 0.22, h: 0.22, y: 0.42 }, { z: -2.25, w: 0.12, h: 0.12, y: 0.4 },
+        ]), M.paint, 0, 0, 0);
+        // ponta do bico na cor de destaque
+        add(loft([{ z: 3.02, w: 0.07, h: 0.05, y: 0.195 }, { z: 2.85, w: 0.14, h: 0.1, y: 0.215 }, { z: 2.62, w: 0.205, h: 0.145, y: 0.24 }]), M.accent, 0, 0, 0);
+        // laterais (sidepods) arredondadas, com a boca da entrada de ar
+        for (const s of [1, -1]) {
+            add(loft([
+                { z: 0.62, w: 0.3, h: 0.34, y: 0.31 }, { z: 0.35, w: 0.42, h: 0.4, y: 0.32 }, { z: -0.3, w: 0.4, h: 0.36, y: 0.3 },
+                { z: -1.0, w: 0.26, h: 0.24, y: 0.25 }, { z: -1.6, w: 0.1, h: 0.12, y: 0.2 },
+            ], { x0: s * 0.5 }), M.paint, 0, 0, 0);
+            add(loft([{ z: 0.64, w: 0.22, h: 0.26, y: 0.31 }, { z: 0.6, w: 0.24, h: 0.28, y: 0.31 }], { x0: s * 0.5 }), M.carbon, 0, 0, 0);
+            // faixa de destaque na lateral (carros sem patrocinador)
+            if (!opts.sponsors) add(new THREE.BoxGeometry(0.012, 0.06, 0.9), M.accent, s * 0.705, 0.36, -0.05);
+        }
+        // entrada de ar acima do piloto
+        add(loft([{ z: -0.2, w: 0.26, h: 0.22, y: 0.88 }, { z: -0.35, w: 0.3, h: 0.34, y: 0.84 }, { z: -0.75, w: 0.22, h: 0.3, y: 0.78 }, { z: -1.15, w: 0.08, h: 0.1, y: 0.72 }]), M.accent, 0, 0, 0);
+        add(loft([{ z: -0.18, w: 0.18, h: 0.15, y: 0.88 }, { z: -0.21, w: 0.19, h: 0.16, y: 0.88 }]), M.carbon, 0, 0, 0);
+        add(new THREE.BoxGeometry(0.03, 0.3, 1.0), M.accent, 0, 0.78, -1.15);
+        // cockpit (abertura) e encosto
+        add(new THREE.BoxGeometry(0.46, 0.06, 0.62), M.carbon, 0, 0.645, 0.32);
+        // asa dianteira
+        add(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.carbon, 0, 0.11, 2.92);
+        for (const s of [1, -1]) {
+            const fl = add(new THREE.BoxGeometry(0.62, 0.025, 0.2), M.accent, s * 0.62, 0.2, 2.84); fl.rotation.x = -0.25; flaps.push(fl);
+            add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9);
+        }
+        // asa traseira
+        add(new THREE.BoxGeometry(1.0, 0.04, 0.34), M.accent, 0, 0.92, -2.38);
+        add(new THREE.BoxGeometry(1.0, 0.03, 0.2), M.carbon, 0, 1.04, -2.3).rotation.x = -0.5;
+        for (const s of [1, -1]) add(new THREE.BoxGeometry(0.03, 0.55, 0.62), M.carbon, s * 0.51, 0.78, -2.36);
+        add(new THREE.BoxGeometry(0.05, 0.45, 0.12), M.carbon, 0, 0.62, -2.3);
+        add(new THREE.BoxGeometry(1.0, 0.04, 0.3), M.carbon, 0, 0.34, -2.45);  // asa de baixo / difusor
+        add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.42, -2.56);   // luz de chuva
+
+    } else buildModern();
     // halo
     // arco em volta da cabeça do piloto, mais alto na frente, e o pilar central
     const haloCurve = new THREE.CatmullRomCurve3([
@@ -176,12 +256,13 @@ export function createCar(opts = {}) {
     const pillar = new THREE.Mesh(new THREE.TubeGeometry(pillarCurve, 12, 0.03, 8, false), pillarMat);
     pillar.castShadow = !ghost; body.add(pillar);
     // piloto (capacete)
-    const helmet = add(new THREE.SphereGeometry(0.135, 16, 12), M.accent, 0, 0.78, 0.05);
+    const helmet = add(new THREE.SphereGeometry(0.135, 16, 12), M.accent, 0, modern ? 0.9 : 0.78, 0.05);
     add(new THREE.BoxGeometry(0.2, 0.05, 0.08), M.carbon, 0, 0.8, 0.16, helmet).position.set(0, 0.02, 0.11);
     // retrovisores
     for (const s of [1, -1]) {
-        add(new THREE.BoxGeometry(0.16, 0.07, 0.04), M.carbon, s * 0.44, 0.66, 0.62);
-        add(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 5), M.carbon, s * 0.36, 0.62, 0.62).rotation.z = Math.PI / 2;
+        const my = modern ? 0.8 : 0.66, mx = modern ? 0.47 : 0.44;
+        add(new THREE.BoxGeometry(0.16, 0.07, 0.04), M.carbon, s * mx, my, 0.62);
+        add(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 5), M.carbon, s * (mx - 0.08), my - 0.04, 0.62).rotation.z = Math.PI / 2;
     }
     // espelhos dos retrovisores (mostram a imagem da câmera de trás, só na visão do cockpit)
     const mirrors = [];
@@ -191,7 +272,7 @@ export function createCar(opts = {}) {
         // espelho esquerdo mostra a metade direita da imagem de trás (invertida), e vice-versa
         for (let i = 0; i < uv.count; i++) { const u = uv.getX(i); uv.setX(i, s > 0 ? (u === 0 ? 1 : 0.5) : (u === 0 ? 0.5 : 0)); }
         const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xdfe6ee }));
-        m.rotation.y = Math.PI; m.position.set(s * 0.44, 0.66, 0.597); m.visible = false;
+        m.rotation.y = Math.PI; m.position.set(s * (modern ? 0.47 : 0.44), modern ? 0.8 : 0.66, 0.597); m.visible = false;
         body.add(m); mirrors.push(m);
     }
     // patrocinadores: laterais, tampa do motor e asa traseira
@@ -200,19 +281,26 @@ export function createCar(opts = {}) {
         const decal = (id, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sponsorTexture(id), roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
         for (const s of [1, -1]) {
             // plano virado para fora; nos dois lados o texto lê da frente para trás
-            const a = decal(sp.lateral, 0.86, 0.215); a.position.set(s * 0.714, 0.34, -0.12); a.rotation.y = s * Math.PI / 2; body.add(a);
-            const b = decal(sp.motor, 0.56, 0.14); b.position.set(s * 0.287, 0.63, -0.86); b.rotation.y = s * Math.PI / 2 - s * 0.09; body.add(b);
+            if (modern) {
+                const a = decal(sp.lateral, 0.8, 0.2); a.position.set(s * 0.783, 0.47, -0.02); a.rotation.y = s * Math.PI / 2; body.add(a);
+                const b = decal(sp.motor, 0.5, 0.125); b.position.set(s * 0.262, 0.72, -1.05); b.rotation.y = s * Math.PI / 2 - s * 0.14; body.add(b);
+            } else {
+                const a = decal(sp.lateral, 0.86, 0.215); a.position.set(s * 0.714, 0.34, -0.12); a.rotation.y = s * Math.PI / 2; body.add(a);
+                const b = decal(sp.motor, 0.56, 0.14); b.position.set(s * 0.287, 0.63, -0.86); b.rotation.y = s * Math.PI / 2 - s * 0.09; body.add(b);
+            }
         }
         // asa traseira: deitado sobre o flap de cima, legível para quem vem atrás
-        const w = decal(sp.asa, 0.94, 0.19); w.position.set(0, 1.065, -2.32); w.rotation.set(-Math.PI / 2 - 0.5, 0, Math.PI); body.add(w);
+        const w = decal(sp.asa, modern ? 0.98 : 0.94, 0.19);
+        if (modern) { w.position.set(0, 1.036, -2.355); w.rotation.set(-Math.PI / 2 - 0.45, 0, Math.PI); } else { w.position.set(0, 1.065, -2.32); w.rotation.set(-Math.PI / 2 - 0.5, 0, Math.PI); }
+        body.add(w);
     }
     // número no bico
     const numMat = new THREE.MeshStandardMaterial({ map: numberTexture(opts.number ?? 7, '#' + paint.getHexString(), '#15181d'), transparent: ghost, opacity: ghost ? 0.3 : 1, roughness: 0.4 });
     const num = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), numMat);
-    num.rotation.x = -Math.PI / 2 + 0.16; num.rotation.z = Math.PI; num.position.set(0, 0.39, 1.75); body.add(num);
+    num.rotation.x = -Math.PI / 2 + (modern ? 0.17 : 0.16); num.rotation.z = Math.PI; if (modern) num.position.set(0, 0.515, 2.05); else num.position.set(0, 0.39, 1.75); body.add(num);
 
     // volante com visor (aparece na câmera do cockpit)
-    const wheelGroup = new THREE.Group(); wheelGroup.position.set(0, 0.7, 0.36); wheelGroup.rotation.x = 0.5; body.add(wheelGroup);
+    const wheelGroup = new THREE.Group(); wheelGroup.position.set(0, modern ? 0.82 : 0.7, 0.36); wheelGroup.rotation.x = 0.5; body.add(wheelGroup);
     add(new THREE.BoxGeometry(0.3, 0.17, 0.04), M.carbon, 0, 0, 0, wheelGroup);
     for (const s of [1, -1]) add(new THREE.BoxGeometry(0.06, 0.16, 0.05), M.carbon, s * 0.17, -0.01, 0, wheelGroup);
     const dispCanvas = document.createElement('canvas'); dispCanvas.width = 256; dispCanvas.height = 128;
@@ -229,8 +317,17 @@ export function createCar(opts = {}) {
         const spin = new THREE.Group(); pivot.add(spin);
         const tire = new THREE.Mesh(tireGeometry(s.wheelR, w), M.tire);
         tire.rotation.z = Math.PI / 2; tire.castShadow = !ghost; spin.add(tire);
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * 0.62, s.wheelR * 0.62, w + 0.01, 18), M.rim);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * (modern ? 0.74 : 0.62), s.wheelR * (modern ? 0.74 : 0.62), w + 0.01, 18), M.rim);
         rim.rotation.z = Math.PI / 2; spin.add(rim);
+        if (modern && !ghost) {
+            // calota de carbono com um anel na cor da equipe (rodas grandes, pneu de perfil baixo)
+            for (const side of [1, -1]) {
+                const cover = new THREE.Mesh(new THREE.CylinderGeometry(s.wheelR * 0.72, s.wheelR * 0.72, 0.012, 24), M.carbon);
+                cover.rotation.z = Math.PI / 2; cover.position.x = side * (w / 2 + 0.008); spin.add(cover);
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(s.wheelR * 0.78, 0.012, 6, 32), M.accent);
+                ring.rotation.y = Math.PI / 2; ring.position.x = side * (w / 2 + 0.004); spin.add(ring);
+            }
+        }
         // marca na lateral do pneu para ver o giro
         const mark = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.05, 0.03), M.accent);
         mark.position.y = s.wheelR * 0.82; spin.add(mark);
@@ -255,6 +352,7 @@ export function createCar(opts = {}) {
     let spinAngle = 0, isLow = false;
     return {
         redMat: M.red,
+        eyeY: modern ? 1.04 : 0.93,   // altura dos olhos do piloto (câmera do cockpit)
         // asa dianteira quebrada: some um lado do flap, depois os dois
         setDamage(d) { if (flaps.length) { flaps[0].visible = d < 0.45; flaps[1].visible = d < 0.8; } },
         setMirrorTexture(tex) { for (const m of mirrors) { if (m.material.map !== tex) { m.material.map = tex; m.material.needsUpdate = true; } m.visible = !!tex; } },
