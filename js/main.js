@@ -225,7 +225,15 @@ function handleEvents() {
                         fx * c.speed * 0.5 + sx * 5, 1.5 + Math.random() * 4, fz * c.speed * 0.5 + (Math.random() - 0.5) * 5,
                         paintBit ? col.r : 0.09, paintBit ? col.g : 0.1, paintBit ? col.b : 0.11, 1, 0.12 + Math.random() * 0.1, 1.4, 0);
                 }
-            if (ev.entity.isPlayer) { toast(ev.damage > 0.6 ? 'ASA DIANTEIRA DESTRUÍDA · vá para os boxes (B)' : 'Asa dianteira danificada · o carro sai de frente', 4); input.rumble(1, 1, 300); }
+            if (ev.entity.isPlayer) {
+                const WN = ['dianteira esquerda', 'dianteira direita', 'traseira esquerda', 'traseira direita'];
+                const msg = { 'asa': ev.damage > 0.6 ? 'ASA DIANTEIRA DESTRUÍDA · vá para os boxes (B)' : 'Asa dianteira danificada · o carro sai de frente',
+                    'asa-traseira': ev.damage > 0.5 ? 'ASA TRASEIRA QUEBRADA · sem asa móvel, a traseira escapa' : 'Asa traseira danificada · cuidado com a traseira',
+                    'suspensao': 'Suspensão ' + WN[ev.wheel] + ' danificada · o carro puxa para o lado',
+                    'furo': 'PNEU FURADO (' + WN[ev.wheel] + ') · vá para os boxes (B)',
+                    'motor': ev.damage > 0.6 ? 'MOTOR MUITO DANIFICADO · alivie o giro' : 'Motor danificado por giro alto · troque de marcha antes' }[ev.part || 'asa'];
+                toast(msg, 4); input.rumble(1, 1, 300);
+            }
         }
         else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
@@ -353,8 +361,14 @@ function updateHud() {
     setText($('hComp'), comp.name); $('hComp').style.color = comp.color;
     setText($('hGasto'), wearPct + '% gasto'); $('hGasto').style.color = wearPct > 72 ? '#FF6B5C' : wearPct > 50 ? '#F2C744' : '';
     const boxTxt = p.pit ? (p.pit.phase === 'parado' ? 'TROCANDO OS PNEUS…' : 'NOS BOXES · 80 KM/H') : p.boxReq ? 'BOX NESTA VOLTA · ' + COMPOUNDS[p.nextCompound].name.toUpperCase() : '';
-    const dmg = Math.round(car.damage * 100);
-    setText($('hDano'), dmg > 4 ? 'ASA DIANTEIRA ' + dmg + '% DANIFICADA' : ''); $('hDano').classList.toggle('escondido', dmg <= 4);
+    // danos por peça: só o que está quebrado
+    const D = car.dmg, WN = ['DE', 'DD', 'TE', 'TD'], parts = [];
+    if (D.front > 0.04) parts.push('ASA DIANT. ' + Math.round(D.front * 100) + '%');
+    if (D.rear > 0.04) parts.push('ASA TRAS. ' + Math.round(D.rear * 100) + '%');
+    D.susp.forEach((v, i) => { if (v > 0.04) parts.push('SUSP. ' + WN[i]); });
+    D.flat.forEach((f, i) => { if (f) parts.push('FURO ' + WN[i]); });
+    if (D.engine > 0.04) parts.push('MOTOR ' + Math.round(D.engine * 100) + '%');
+    setText($('hDano'), parts.join(' · ')); $('hDano').classList.toggle('escondido', !parts.length);
     setText($('hBox'), boxTxt); $('hBox').classList.toggle('escondido', !boxTxt);
     car.tires.forEach((tr, i) => {
         const el = tireEls[i], tt = Math.round(tr.temp);
@@ -647,6 +661,7 @@ function showScreen(name) {
     $('hud').classList.toggle('escondido', !(name === 'play' || name === 'pause'));
     $('toque').classList.toggle('escondido', !(TOUCH && name === 'play'));
     $('replay').classList.toggle('escondido', name !== 'replay');
+    sound.setReplay(name === 'replay');
     if (name === 'pause') drawTele();
     if (name === 'pause') document.querySelector('#pausa [data-acao="reiniciar"]').textContent = st.qsim ? 'Encerrar a classificação' : st.mode === 'corrida' ? 'Recomeçar a corrida' : 'Recomeçar a volta';
     document.body.classList.toggle('jogando', name === 'play');
@@ -959,7 +974,7 @@ function replayFrame(dt) {
     st.fx.rainUpdate(dt, camera.position);
     if (!rp.drag) $('rpLinha').value = String(Math.round(rp.t / Math.max(0.01, rec.duration) * 1000));
     setText($('rpTempo'), fmt(rp.t).replace(/,\d+$/, '') + ' / ' + fmt(rec.duration).replace(/,\d+$/, ''));
-    sound.update({ rpm: f.rpm, speed: f.kmh / 3.6, kmh: f.kmh, gear: 5, tires: [], drs: false }, rp.playing ? 0.7 : 0, !rp.playing);
+    sound.update({ rpm: f.rpm, speed: f.kmh / 3.6, kmh: f.kmh, gear: 5, tires: [], drs: false }, rp.playing ? 0.3 : 0, !rp.playing);
     renderer.render(scene, camera);
 }
 
@@ -1055,11 +1070,19 @@ function frame(now) {
     const car = p.car;
     const bump = car.tires.reduce((s, tr) => s + (tr.surface === 'grama' ? 1 : tr.surface === 'zebra' ? 0.5 : 0), 0);
     const y = track.y[p.idx] + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
-    playerModel.setDamage(car.damage);
-    for (const { entity: e, model } of aiModels) model.setDamage(e.car.damage);
+    playerModel.setDamage(car.dmg);
+    for (const { entity: e, model } of aiModels) model.setDamage(e.car.dmg);
     playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
     pitVisual(p, playerModel);
     // adversários (versão simples quando longe)
+    // motor danificado: fumaça saindo pela traseira
+    if (st.screen === 'play' && st.race) for (const e of st.race.entities) {
+        const en = e.car.dmg.engine;
+        if (en > 0.35 && Math.random() < dt * 30 * en) {
+            const [fx, fz] = e.car.forward(), g = en > 0.75 ? 0.25 : 0.55;
+            st.fx.emit(e.car.x - fx * 2.5, track.y[e.idx] + 0.55, e.car.z - fz * 2.5, -fx * e.car.speed * 0.1, 1 + Math.random(), -fz * e.car.speed * 0.1, g, g, g, 0.4, 0.8, 1.6, 2.4);
+        }
+    }
     // nos boxes: equipe trabalhando, carro no macaco e rodas saindo e voltando
     if (st.crews && st.race) st.crews.update(dt, st.race.entities);
     for (const { entity: e, model } of aiModels) {

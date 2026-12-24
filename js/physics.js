@@ -82,17 +82,24 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 export class Car {
     constructor(opts = {}) {
         this.s = applySetup(opts.setup);
-        this.damage = 0;   // asa dianteira: 0 inteira … 1 destruída
+        // danos por peça (0 inteira … 1 destruída): asas, suspensão de cada roda, pneu furado e motor
+        this.dmg = { front: 0, rear: 0, susp: [0, 0, 0, 0], flat: [false, false, false, false], engine: 0 };
         this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
         this.fuel = opts.fuel ?? SPEC.fuelStart;
         this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
         this.compound = opts.compound || 'medio';
         this.wearMul = opts.wearMul ?? 1;      // 0 = sem desgaste, 1 = normal, 2 = alto
     }
+    // compatibilidade: "damage" é a asa dianteira
+    get damage() { return this.dmg.front; }
+    set damage(v) { this.dmg.front = v; }
+    // conserto nos boxes: asas e suspensão (o motor não tem conserto durante a corrida)
+    repair() { const d = this.dmg; d.front = 0; d.rear = 0; d.susp = [0, 0, 0, 0]; }
     // pneus novos (parada nos boxes): frios e sem desgaste
     changeTires(compound) {
         this.compound = compound;
         for (const t of this.tires) { t.wear = 0; t.temp = 62; }
+        this.dmg.flat = [false, false, false, false];   // pneu furado sai junto
     }
 
     reset(x, z, yaw) {
@@ -128,6 +135,8 @@ export class Car {
         if (this.gear === -1) { if (d > 0) { this.gear = 1; this.shiftT = this.s.shiftTime; } return; }
         if (d < 0 && this.gear === 1) { if (Math.abs(this.vx) < 1.5) { this.gear = -1; this.shiftT = this.s.shiftTime; } return; }
         const ng = clamp(this.gear + d, 1, 8);
+        // proteção do câmbio: recusa a redução que levaria o motor muito além do limite
+        if (d < 0) { const rpmNew = Math.abs(this.vx / this.s.wheelR) * 60 / (2 * Math.PI) * this.s.gears[ng - 1]; if (rpmNew > this.s.rpmMax + 900) { this.shiftRefused = true; return; } }
         if (ng !== this.gear && this.shiftT <= 0) { this.gear = ng; this.shiftT = this.s.shiftTime; }
     }
 
@@ -148,6 +157,8 @@ export class Car {
         } else this.steer = target;
         const maxAngle = as.steerHelp ? 0.32 / (1 + v / 26) + 0.02 : 0.30 / (1 + v / 70);
         this.steerAngle = -this.steer * maxAngle;   // volante para a direita = rodas para a direita (ângulo negativo)
+        // suspensão dianteira torta: o carro puxa para o lado da roda danificada
+        this.steerAngle += (this.dmg.susp[0] - this.dmg.susp[1]) * 0.035 * (1 + v / 60);
 
         // ── câmbio ──
         if (this.shiftT > 0) this.shiftT -= dt;
@@ -170,7 +181,11 @@ export class Car {
             if (input.upshift) this.shift(1);
             if (input.downshift) this.shift(-1);
         }
-        this.rpm = clamp(Math.abs(wheelRpm) * this.gearRatio(), s.rpmIdle, s.rpmMax + 300);
+        const rawRpm = Math.abs(wheelRpm) * this.gearRatio();
+        // giro acima do limite (redução cedo demais no manual, limitador por muito tempo) estraga o motor
+        if (rawRpm > s.rpmMax + 400) this.dmg.engine = Math.min(1, this.dmg.engine + (rawRpm - s.rpmMax - 400) * 6e-7);
+        else if (rawRpm > s.rpmMax - 50 && (input.throttle || 0) > 0.9) this.dmg.engine = Math.min(1, this.dmg.engine + dt * 0.0016);
+        this.rpm = clamp(rawRpm, s.rpmIdle, s.rpmMax + 300);
 
         // ── asa móvel: abre só na zona, fecha ao frear ──
         if (!env.drsZone || (input.brake || 0) > 0.05) this.drs = false;
@@ -178,11 +193,12 @@ export class Car {
 
         // ── aerodinâmica ──
         const draft = clamp(env.draft || 0, 0, 1);
-        const clA = (this.drs ? s.clADrs : s.clA) * (1 - 0.25 * draft) * (1 - 0.2 * this.damage);   // asa quebrada: menos pressão
+        if (this.dmg.rear > 0.5) this.drs = false;   // asa traseira quebrada: a asa móvel não funciona
+        const clA = (this.drs ? s.clADrs : s.clA) * (1 - 0.25 * draft) * (1 - 0.2 * this.dmg.front) * (1 - 0.18 * this.dmg.rear);   // asa quebrada: menos pressão
         const cdA = (this.drs ? s.cdADrs : s.cdA) * (1 - 0.35 * draft);
         const down = 0.5 * RHO * clA * v * v;
         const drag = 0.5 * RHO * cdA * v * v;
-        const aeroF = (this.drs ? 0.48 : s.aeroFront) - 0.1 * this.damage;   // e o carro sai de frente
+        const aeroF = (this.drs ? 0.48 : s.aeroFront) - 0.1 * this.dmg.front + 0.1 * this.dmg.rear;   // dianteira quebrada sai de frente; traseira quebrada escapa de traseira
 
         // ── cargas por roda (estática + aero + transferência) ──
         const L = s.a + s.b;
@@ -200,7 +216,7 @@ export class Car {
         let drive = 0;
         if (this.shiftT <= 0 && this.rpm < s.rpmMax + 100) {
             const omegaWheel = Math.max(2, Math.abs(this.vx)) / s.wheelR;
-            const p = enginePower(this.rpm) * thr * s.eff;
+            const p = enginePower(this.rpm) * thr * s.eff * (1 - 0.4 * this.dmg.engine);   // motor danificado perde potência
             const torqueWheel = p / Math.max(omegaWheel, (s.rpmIdle * 2 * Math.PI / 60) / this.gearRatio());
             drive = torqueWheel / s.wheelR;
             drive = Math.min(drive, 18000); // embreagem/partida: limita o tranco em baixa
@@ -231,7 +247,8 @@ export class Car {
             const wvy = front ? -cvx * sinD + cvy * cosD : cvy;
             const alpha = Math.atan2(wvy, Math.max(Math.abs(wvx), vxEff * 0.5) );
             t.alpha = alpha;
-            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1);   // env.grip: pista molhada
+            const mu = s.mu0 * (1 - s.loadSens * (fz[i] / s.loadRef - 1)) * tempGrip(t.temp) * wearGrip(t.wear) * surf.mu * (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1)   // env.grip: pista molhada
+                * (this.dmg.flat[i] ? 0.35 : 1) * (1 - 0.3 * this.dmg.susp[i]);   // pneu furado / suspensão torta
             const D = mu * fz[i];
             // lateral (Pacejka): força contra o escorregamento
             const Ba = s.pacB * (front ? 1 : 3.0) * alpha;   // pneus traseiros (mais largos) bem mais rígidos de lado: a traseira acompanha a trajetória e o carro gira em volta dela
@@ -276,6 +293,7 @@ export class Car {
             const dryRain = this.compound === 'chuva' && (env.grip ?? 1) >= 1;   // pneu de chuva no seco gasta e esquenta muito
             if (dryRain) t.temp += heat * dt * 0.5;
             t.wear = Math.min(1, t.wear + heat * dt * 1.9e-3 * COMPOUNDS[this.compound].wear * this.wearMul * (dryRain ? 2.2 : 1));
+            if (t.wear >= 0.995 && !this.dmg.flat[i] && Math.random() < dt * 0.5) this.dmg.flat[i] = true;   // pneu no fim da vida pode furar
             if (!front) power += Math.max(0, fx * wvx);
         }
 

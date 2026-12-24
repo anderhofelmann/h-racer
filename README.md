@@ -111,6 +111,19 @@ Desenvolvido por Anderson Höfelmann **com ajuda de IA** (Claude, da Anthropic).
 - **Som gerado no navegador:** motor que muda com o giro e o acelerador, pneus cantando, vento, zebra e grama.
 - **Controles:** teclado e controle de videogame (USB ou Bluetooth). Ajustes de câmera, gráficos, sombras e volume ficam salvos.
 
+### Danos por peça
+
+- **Asa dianteira** (batida de frente): cai aos poucos, um lado e depois o outro; o carro sai de frente.
+- **Asa traseira** (batida por trás): some o flap e depois as placas; menos pressão atrás e, quebrada, sem asa móvel.
+- **Suspensão** (batida de lado, em outro carro ou no muro): a roda fica torta e o carro puxa para aquele lado.
+- **Pneu furado**: em batida lateral forte ou com o pneu no fim da vida; o pneu amassa e quase não segura.
+- **Motor**: estraga com giro muito alto (no câmbio manual, muito tempo no limitador); perde potência e solta fumaça. O câmbio recusa a redução que levaria o motor muito além do limite. Não tem conserto durante a corrida.
+- Nos boxes a equipe troca as asas e conserta a suspensão (a parada fica mais longa); os adversários danificados tiram o pé e vão para os boxes.
+
+### Boxes
+
+Cada equipe tem sua garagem e sua vaga pintada na faixa dos boxes (na ordem da temporada passada). Na parada, os mecânicos correm para as rodas e os macacos, o carro sobe e as rodas saem e voltam.
+
 ## Controles
 
 | Comando | Teclado | Controle | Celular |

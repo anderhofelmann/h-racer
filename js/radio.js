@@ -183,7 +183,17 @@ export class Engineer {
         switch (ev.type) {
             case 'largada': this.flags.startPos = p.pos; setTimeout(() => this.startReport(), 7000); break;
             case 'volta': if (me) this.lapReport(ev); break;
-            case 'dano': if (me) this.say(ev.damage > 0.55 ? `Avaria grande na asa dianteira, ${this.name}! Venha para o box, aperte B.` : 'Tocou a asa dianteira. O carro vai sair de frente, mas dá para seguir. Se piorar, a gente troca no box.', { key: 'dano', cooldown: 8, prio: 3 }); break;
+            case 'dano': if (me) {
+                const WN = ['dianteira esquerda', 'dianteira direita', 'traseira esquerda', 'traseira direita'];
+                const txt = {
+                    'asa': ev.damage > 0.55 ? `Avaria grande na asa dianteira, ${this.name}! Venha para o box, aperte B.` : 'Tocou a asa dianteira. O carro vai sair de frente, mas dá para seguir. Se piorar, a gente troca no box.',
+                    'asa-traseira': ev.damage > 0.5 ? `A asa traseira está quebrada, ${this.name}. Sem asa móvel e a traseira vai escapar. Recomendo o box.` : 'Batida na traseira, a asa traseira está danificada. Cuidado nas saídas de curva.',
+                    'suspensao': `Dano na suspensão ${WN[ev.wheel]}. O carro vai puxar para um lado. Dá para consertar no box, mas a parada fica mais longa.`,
+                    'furo': `Pneu furado, ${WN[ev.wheel]}! Box, box, aperte B e volte devagar.`,
+                    'motor': ev.damage > 0.6 ? `${this.name}, o motor está muito danificado. Alivie o giro, troque de marcha mais cedo.` : 'Estamos vendo dano no motor por giro alto. Troque de marcha antes do limite.',
+                }[ev.part || 'asa'];
+                this.say(txt, { key: 'dano-' + (ev.part || 'asa'), cooldown: 8, prio: 3 });
+            } break;
             case 'aviso': if (me) this.say(ev.n >= 2 ? `Cuidado com os limites de pista, ${this.name}. Mais um aviso e vem punição.` : 'Aviso de limite de pista. Mantenha as quatro rodas dentro.', { key: 'aviso', cooldown: 10, prio: 2 }); break;
             case 'punicao': if (me) this.say(`Punição de cinco segundos por limites de pista. Temos que abrir esse tempo na frente.`, { prio: 3 }); break;
             case 'box-entrada': if (me) this.say(pick(['Limitador ligado, entrando nos boxes.', 'Na faixa dos boxes. Mecânicos prontos.']), { prio: 2 }); break;

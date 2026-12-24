@@ -167,9 +167,18 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7); this.hurt(ents[b], v, 7); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.hurt(ents[a], v, 7, wa); this.hurt(ents[b], v, 7, wb); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
+        // avisos de motor estragando e de pneu que furou sozinho (gasto)
+        for (const e of ents) {
+            const d = e.car.dmg, lastE = e.lastEngine || 0;
+            if (Math.floor(d.engine * 4) > Math.floor(lastE * 4)) this.events.push({ type: 'dano', entity: e, part: 'motor', damage: d.engine });
+            e.lastEngine = d.engine;
+            const fl = d.flat.map(Boolean).join();
+            if (e.lastFlat && fl !== e.lastFlat) d.flat.forEach((f, i) => { if (f && e.lastFlat.split(',')[i] === 'false') this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: i, damage: 1 }); });
+            e.lastFlat = fl;
+        }
     }
 
     track1(e) {
@@ -180,12 +189,13 @@ export class Race {
         // muro / barreira: confere os quatro cantos do carro (bico, rodas de trás), não só o centro
         if (!e.pit) {
             const lx0 = tr.leftX(n.i), lz0 = tr.leftZ(n.i), [fx, fz] = car.forward(), [cx, cz] = car.left();
-            let side = 0, depth = 0;
+            let side = 0, depth = 0, hitLon = 0;
             for (const [lon, lat] of [[3.0, 0.95], [3.0, -0.95], [-2.5, 0.85], [-2.5, -0.85], [0, 1.0], [0, -1.0]]) {
                 const ox = fx * lon + cx * lat, oz = fz * lon + cz * lat;
                 const pl = n.lat + ox * lx0 + oz * lz0;             // posição lateral deste canto na pista
-                const pen = Math.abs(pl) - (tr.wallAt(n.i, pl) - 0.15);
-                if (pen > depth) { depth = pen; side = Math.sign(pl); }
+                const ic = ((n.i + Math.round((ox * tr.tx[n.i] + oz * tr.tz[n.i]) / STEP)) % tr.n + tr.n) % tr.n;   // amostra da pista onde está este canto
+                const pen = Math.abs(pl) - (tr.wallAt(ic, pl) - 0.15);
+                if (pen > depth) { depth = pen; side = Math.sign(pl); hitLon = lon; }
             }
             if (depth > 0) {
                 const nx = lx0 * side, nz = lz0 * side;
@@ -195,7 +205,9 @@ export class Race {
                     car.setWorldVel((wx - vn * nx) * 0.8 - nx * vn * 0.25, (wz - vn * nz) * 0.8 - nz * vn * 0.25);
                     car.r *= 0.4;
                     if (e.isPlayer) this.events.push({ type: 'muro', v: vn });
-                    this.hurt(e, vn, 10);
+                    // canto que bateu (bico, traseira ou lateral) e direção da batida no referencial do carro
+                    const [fx2, fz2] = car.forward(), [lx2, lz2] = car.left();
+                    this.hurt(e, vn, 10, { lon: hitLon > 1.5 ? 1 : hitLon < -1.5 ? -1 : 0, nf: nx * fx2 + nz * fz2, nl: nx * lx2 + nz * lz2 });
                 }
                 e.lat -= side * depth;
             }
@@ -231,16 +243,27 @@ export class Race {
     }
 
     // batida forte quebra a asa dianteira (o conserto é feito nos boxes)
-    hurt(e, v, limit) {
+    // batida: decide qual peça quebra pelo lugar e pela direção da pancada
+    //   de frente → asa dianteira · por trás → asa traseira · de lado → suspensão daquela roda (e às vezes fura o pneu)
+    hurt(e, v, limit, w = { lon: 1, nf: 1, nl: 0 }) {
         if (v <= limit || this.opts.damage === false) return;
-        const before = e.car.damage;
-        e.car.damage = Math.min(1, before + (v - limit) * 0.06);
-        if (Math.floor(e.car.damage * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, damage: e.car.damage });   // a cada pedaço que quebra
+        const d = e.car.dmg, amt = (v - limit) * 0.06;
+        const lateral = Math.abs(w.nl) > Math.abs(w.nf) * 1.2;
+        const push = (part, before, after, extra = {}) => { if (Math.floor(after * 5) > Math.floor(before * 5)) this.events.push({ type: 'dano', entity: e, part, damage: after, ...extra }); };
+        if (!lateral && w.nf > 0 && w.lon >= 0) { const b = d.front; d.front = Math.min(1, b + amt); push('asa', b, d.front); return; }
+        if (!lateral && w.nf < 0 && w.lon <= 0) { const b = d.rear; d.rear = Math.min(1, b + amt); push('asa-traseira', b, d.rear); return; }
+        // de lado: roda do lado da pancada, na frente ou atrás (no meio, a mais próxima por sorte)
+        const left = w.nl > 0, front = w.lon > 0 || (w.lon === 0 && Math.random() < 0.5);
+        const wi = (front ? 0 : 2) + (left ? 0 : 1);
+        const b = d.susp[wi]; d.susp[wi] = Math.min(1, b + amt * 0.8); push('suspensao', b, d.susp[wi], { wheel: wi });
+        if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }
     }
     // aderência que o carro tem agora (pista, composto e desgaste) — o adversário dosa o ritmo por ela
     effGrip(e) {
-        const c = e.car, w = c.tires.reduce((s, t) => s + t.wear, 0) / 4;
-        return this.grip * tyreMul(c.compound, this.grip) * wearGrip(w);
+        const c = e.car, w = c.tires.reduce((s, t) => s + t.wear, 0) / 4, d = c.dmg;
+        // carro danificado: o adversário tira o pé (suspensão torta, pneu furado, asas quebradas)
+        const dm = (1 - 0.2 * Math.max(...d.susp)) * (d.flat.some(Boolean) ? 0.55 : 1) * (1 - 0.12 * d.rear) * (1 - 0.08 * d.front);
+        return this.grip * tyreMul(c.compound, this.grip) * wearGrip(w) * dm;
     }
     // pneu sugerido para o resto da corrida
     suggestCompound(e) {
@@ -256,7 +279,8 @@ export class Race {
         const wrong = (this.weather === 'chuva') !== (e.car.compound === 'chuva');
         // projeta o desgaste até a bandeirada: se o pneu não chega inteiro, para (não antes da metade da vida)
         const perLap = w / Math.max(0.5, e.lap - 1 + e.s / this.track.length);
-        if (rem >= 1 && e.car.damage > 0.35) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); return; }
+        const dd = e.car.dmg;
+        if (rem >= 1 && (dd.front > 0.35 || dd.rear > 0.4 || Math.max(...dd.susp) > 0.4 || dd.flat.some(Boolean))) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); return; }
         if (rem >= 1 && ((w > 0.45 && w + perLap * (rem + 0.6) > 0.88) || w > 0.8 || wrong)) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); }
     }
     // carro na faixa dos boxes: andando sozinho a 80 km/h, parada e troca de pneus, saída
@@ -274,12 +298,16 @@ export class Race {
             const box = P.boxOf(e.driver.team), toBox = dist(p.s, box);
             p.v = Math.min(P.speed, Math.sqrt(Math.max(0, 2 * 9 * toBox)));
             lat = P.lat + (P.boxLat - P.lat) * smooth(1 - toBox / 14);   // entra na vaga nos últimos 14 m
-            if (toBox < 0.3) { p.phase = 'parado'; p.v = 0; p.t = 0; p.stopT = 2.4 + Math.random() * 0.8 + (car.damage > 0.05 ? 3.5 : 0); }   // trocar a asa leva mais tempo
+            if (toBox < 0.3) {
+                const d = car.dmg;   // consertos aumentam a parada: asa dianteira, asa traseira, suspensão
+                p.phase = 'parado'; p.v = 0; p.t = 0;
+                p.stopT = 2.4 + Math.random() * 0.8 + (d.front > 0.05 ? 3.5 : 0) + (d.rear > 0.05 ? 4 : 0) + (Math.max(...d.susp) > 0.05 ? 6 : 0);
+            }
         } else if (p.phase === 'parado') {
             p.v = 0; lat = P.boxLat;
             if (p.t >= p.stopT) {
                 const comp = e.nextCompound || this.suggestCompound(e);
-                car.changeTires(comp); car.damage = 0; e.pitStops++;
+                car.changeTires(comp); car.repair(); e.pitStops++;
                 this.events.push({ type: 'box-troca', entity: e, stop: p.stopT, compound: comp });
                 p.phase = 'saida'; e.nextCompound = null;
             }

@@ -126,7 +126,9 @@ export function collideCars(a, b, onHit) {
             a.setWorldVel(ax - j * nx, az - j * nz);
             b.setWorldVel(bx + j * nx, bz + j * nz);
             a.r += (Math.random() - 0.5) * j * 0.06; b.r += (Math.random() - 0.5) * j * 0.06;
-            if (onHit) onHit(-rel);
+            // onde foi a pancada em cada carro: na frente ou atrás (qual círculo) e de que lado
+            const where = (c, p, sx, sz) => { const [fx, fz] = c.forward(), [lx, lz] = c.left(); const lon = (p[0] - c.x) * fx + (p[1] - c.z) * fz; return { lon: Math.sign(lon), nf: sx * fx + sz * fz, nl: sx * lx + sz * lz }; };
+            if (onHit) onHit(-rel, where(a, pa, nx, nz), where(b, pb, -nx, -nz));
         }
     }
 }

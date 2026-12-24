@@ -133,9 +133,11 @@ export class Sound {
         Object.assign(this.mix, mix);
         if (!this.ctx) return;
         const t = this.ctx.currentTime;
-        for (const k of ['motor', 'efeitos', 'carros']) this.bus[k].gain.setTargetAtTime(this.mix[k] * this.duck, t, 0.05);
+        for (const k of ['motor', 'efeitos', 'carros']) this.bus[k].gain.setTargetAtTime(this.mix[k] * this.duck * (this.replayMul ?? 1) * (k === 'motor' && this.replayMul < 1 ? 0.6 : 1), t, 0.05);
         this.bus.radio.gain.setTargetAtTime(this.mix.radio, t, 0.05);
     }
+    // replay: motor e efeitos bem mais discretos
+    setReplay(on) { const m = on ? 0.45 : 1; if (this.replayMul === m) return; this.replayMul = m; this.setMix({}); }
     // rádio falando: os outros sons abaixam para a voz ficar clara
     setDuck(on) { this.duck = on ? 0.32 : 1; this.setMix({}); }
 

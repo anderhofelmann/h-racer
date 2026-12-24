@@ -143,6 +143,9 @@ export function createCar(opts = {}) {
     // peças da asa dianteira por lado (1 = esquerda, -1 = direita): caem conforme o dano
     const wing = { 1: { tip: [], flap: [], main: [] }, '-1': { tip: [], flap: [], main: [] } };
     const W = (m, s, kind) => { wing[s > 0 ? 1 : '-1'][kind].push(m); return m; };
+    // asa traseira: flap de cima, placas laterais (por lado) e plano principal
+    const rwing = { flap: [], tip1: [], tip2: [], main: [] };
+    const RW = (m, kind) => { rwing[kind].push(m); return m; };
     const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !ghost; m.receiveShadow = false; parent.add(m); return m; };
 
 
@@ -211,11 +214,11 @@ export function createCar(opts = {}) {
             tube([s * 0.18, 0.28, -1.75], [rx2, 0.28, -1.98], 0.014, M.carbon);
         }
         // asa traseira grande: plano principal, flap, placas laterais na cor de destaque e asa de baixo
-        add(new THREE.BoxGeometry(1.04, 0.035, 0.36), M.carbon, 0, 0.9, -2.46);
-        const up = add(new THREE.BoxGeometry(1.04, 0.025, 0.22), M.paint, 0, 1.02, -2.36); up.rotation.x = -0.45;
+        RW(add(new THREE.BoxGeometry(1.04, 0.035, 0.36), M.carbon, 0, 0.9, -2.46), 'main');
+        const up = RW(add(new THREE.BoxGeometry(1.04, 0.025, 0.22), M.paint, 0, 1.02, -2.36), 'flap'); up.rotation.x = -0.45;
         for (const s of [1, -1]) {
-            add(new THREE.BoxGeometry(0.025, 0.66, 0.72), M.accent, s * 0.535, 0.78, -2.42);
-            add(new THREE.BoxGeometry(0.03, 0.05, 0.72), M.carbon, s * 0.535, 1.12, -2.42);
+            RW(add(new THREE.BoxGeometry(0.025, 0.66, 0.72), M.accent, s * 0.535, 0.78, -2.42), s > 0 ? 'tip1' : 'tip2');
+            RW(add(new THREE.BoxGeometry(0.03, 0.05, 0.72), M.carbon, s * 0.535, 1.12, -2.42), s > 0 ? 'tip1' : 'tip2');
         }
         add(new THREE.BoxGeometry(0.06, 0.42, 0.1), M.carbon, 0, 0.66, -2.36);
         add(new THREE.BoxGeometry(0.9, 0.03, 0.22), M.carbon, 0, 0.5, -2.5).rotation.x = -0.2;   // asa de baixo
@@ -273,9 +276,9 @@ export function createCar(opts = {}) {
             W(add(new THREE.BoxGeometry(0.03, 0.24, 0.5), M.carbon, s * 0.95, 0.18, 2.9), s, 'tip');
         }
         // asa traseira
-        add(new THREE.BoxGeometry(1.0, 0.04, 0.34), M.accent, 0, 0.92, -2.38);
-        add(new THREE.BoxGeometry(1.0, 0.03, 0.2), M.carbon, 0, 1.04, -2.3).rotation.x = -0.5;
-        for (const s of [1, -1]) add(new THREE.BoxGeometry(0.03, 0.55, 0.62), M.carbon, s * 0.51, 0.78, -2.36);
+        RW(add(new THREE.BoxGeometry(1.0, 0.04, 0.34), M.accent, 0, 0.92, -2.38), 'main');
+        RW(add(new THREE.BoxGeometry(1.0, 0.03, 0.2), M.carbon, 0, 1.04, -2.3), 'flap').rotation.x = -0.5;
+        for (const s of [1, -1]) RW(add(new THREE.BoxGeometry(0.03, 0.55, 0.62), M.carbon, s * 0.51, 0.78, -2.36), s > 0 ? 'tip1' : 'tip2');
         add(new THREE.BoxGeometry(0.05, 0.45, 0.12), M.carbon, 0, 0.62, -2.3);
         add(new THREE.BoxGeometry(1.0, 0.04, 0.3), M.carbon, 0, 0.34, -2.45);  // asa de baixo / difusor
         add(new THREE.BoxGeometry(0.12, 0.06, 0.03), M.red, 0, 0.42, -2.56);   // luz de chuva
@@ -335,7 +338,7 @@ export function createCar(opts = {}) {
         // asa traseira: deitado sobre o flap de cima, legível para quem vem atrás
         const w = decal(sp.asa, modern ? 0.98 : 0.94, 0.19);
         if (modern) { w.position.set(0, 1.036, -2.355); w.rotation.set(-Math.PI / 2 - 0.45, 0, Math.PI); } else { w.position.set(0, 1.065, -2.32); w.rotation.set(-Math.PI / 2 - 0.5, 0, Math.PI); }
-        body.add(w);
+        body.add(w); RW(w, 'flap');
     }
     // número do carro: em cima do bico, nas laterais (tampa do motor ou barbatana) e nas placas da asa traseira
     const numMat = new THREE.MeshStandardMaterial({ map: numberPlate(opts.number ?? 7, '#' + accentC.getHexString() === '#ffffff' ? '#15181D' : '#15181D'), transparent: true, opacity: ghost ? 0.3 : 1, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -349,7 +352,7 @@ export function createCar(opts = {}) {
         if (modern) side.position.set(s * 0.016, 0.88, -1.9); else side.position.set(s * 0.335, 0.62, -0.32);
         side.rotation.y = s * Math.PI / 2 - (modern ? 0 : s * 0.12); body.add(side);
         const rear = plate(0.2, 0.16);
-        rear.position.set(s * (modern ? 0.552 : 0.53), 0.84, modern ? -2.42 : -2.36); rear.rotation.y = s * Math.PI / 2; body.add(rear);
+        rear.position.set(s * (modern ? 0.552 : 0.53), 0.84, modern ? -2.42 : -2.36); rear.rotation.y = s * Math.PI / 2; body.add(rear); RW(rear, s > 0 ? 'tip1' : 'tip2');
     }
 
     // volante com visor (aparece na câmera do cockpit)
@@ -444,7 +447,20 @@ export function createCar(opts = {}) {
         eyeY: modern ? 1.04 : 0.93,   // altura dos olhos do piloto (câmera do cockpit)
         // asa dianteira quebrando aos poucos: primeiro a placa da ponta de um lado, depois os flaps e a metade
         // da asa daquele lado, depois os flaps do outro lado e, destruída, a asa inteira
-        setDamage(d) {
+        setDamage(dm) {
+            // aceita o número antigo (só asa dianteira) ou o objeto de danos por peça
+            const D = typeof dm === 'number' ? { front: dm, rear: 0, susp: [0, 0, 0, 0], flat: [false, false, false, false] } : dm;
+            const d = D.front;
+            // asa traseira: some o flap, depois uma placa, depois o resto
+            const showR = (arr, on) => arr.forEach((m) => { m.visible = on; });
+            showR(rwing.flap, D.rear < 0.3); showR(rwing.tip1, D.rear < 0.6); showR(rwing.main, D.rear < 0.85); showR(rwing.tip2, D.rear < 0.85);
+            // suspensão torta: a roda inclina; pneu furado: amassado embaixo
+            wheels.forEach((w, i) => {
+                const side = i % 2 === 0 ? 1 : -1, sd = D.susp[i] || 0, flat = D.flat[i];
+                w.pivot.rotation.z = side * sd * 0.32;
+                w.pivot.scale.y = flat ? 0.8 : 0.965;
+                w.pivot.position.y = SPEC.wheelR * (flat ? 0.8 : 0.965) + 0.012 - sd * 0.04;
+            });
             if (!this.dmgSide) this.dmgSide = Math.random() < 0.5 ? 1 : -1;
             const a = wing[this.dmgSide > 0 ? 1 : '-1'], b = wing[this.dmgSide > 0 ? '-1' : 1];
             const show = (arr, on) => arr.forEach((m) => { m.visible = on; });
