@@ -336,7 +336,8 @@ export function createCar(opts = {}) {
     const s = SPEC;
     const defs = [[s.trackF / 2, s.a, 0.3], [-s.trackF / 2, s.a, 0.3], [s.trackR / 2, -s.b, 0.4], [-s.trackR / 2, -s.b, 0.4]];
     for (const [x, z, w] of defs) {
-        const pivot = new THREE.Group(); pivot.position.set(x, s.wheelR, z); root.add(pivot);
+        // pneu levemente achatado embaixo (o peso do carro): o grupo que não gira é "amassado" um pouco na vertical
+        const pivot = new THREE.Group(); pivot.position.set(x, s.wheelR * 0.965 + 0.012, z); pivot.scale.y = 0.965; root.add(pivot);
         const spin = new THREE.Group(); pivot.add(spin);
         const tire = new THREE.Mesh(tireGeometry(s.wheelR, w), M.tire);
         tire.rotation.z = Math.PI / 2; tire.castShadow = !ghost; spin.add(tire);
@@ -362,6 +363,21 @@ export function createCar(opts = {}) {
         wheels.push({ pivot, spin });
     }
 
+    // sombra de contato: escurece o asfalto embaixo do carro e sob cada pneu (o carro "assenta" na pista)
+    if (!ghost) {
+        const cs = document.createElement('canvas'); cs.width = 64; cs.height = 128;
+        const cx = cs.getContext('2d'), gr = cx.createRadialGradient(32, 64, 4, 32, 64, 62);
+        gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        cx.fillStyle = gr; cx.fillRect(0, 0, 64, 128);
+        const blobTex = new THREE.CanvasTexture(cs);
+        const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 5.8), blobMat);
+        blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.035, -0.15); blob.renderOrder = 2; root.add(blob);
+        for (const [x, z, w] of defs) {
+            const pm = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, 0.75), blobMat);
+            pm.rotation.x = -Math.PI / 2; pm.position.set(x, 0.036, z); pm.renderOrder = 2; root.add(pm);
+        }
+    }
     // versão simples para carros distantes (poucas peças = mais quadros por segundo)
     const low = new THREE.Group();
     if (!ghost) {

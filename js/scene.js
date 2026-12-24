@@ -81,7 +81,7 @@ export function buildWorld(track, renderer, settings) {
     sun.castShadow = !!settings.shadows;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 20; sc.far = 900;
-    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.015;   // sombra mais colada no carro
     scene.add(sun); scene.add(sun.target);
 
     const half = track.width / 2;
