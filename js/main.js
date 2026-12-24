@@ -992,6 +992,11 @@ function replayFrame(dt) {
         if (e.model.setLow) e.model.setLow(false);
         // danos e pneus como estavam naquele instante da corrida
         if (e.model.setDamage) { e.model.setDamage(s.dmg); e.model.setCompound(s.compound); }
+        // acidente grave: antes do instante do acidente o carro está inteiro; depois, capota, perde rodas e some
+        // quando o resgate termina (uns 25 s depois)
+        const m = e.model; m.root.rotation.x = 0; m.root.visible = true;
+        if (m.wheels && !m.lowOn) m.wheels.forEach((w) => { w.pivot.visible = true; });
+        if (e.crash && e.crashRecT != null && rp.t >= e.crashRecT) { const tc = rp.t - e.crashRecT; if (tc > 25) m.root.visible = false; else crashVisual(e, m, tc); }
     });
     const f = rec.at(rp.focus, rp.t), fy = track.heightAt(f.idx, track.nearest(f.x, f.z, f.idx).lat);
     const focusModel = race.entities[rp.focus].model;
@@ -1043,6 +1048,7 @@ function crashEvent(ev) {
     }
     sound.beep(220, 0.5);
     st.rescue.start(e, () => { if (e.model) e.model.root.visible = false; });
+    if (st.rec) e.crashRecT = st.rec.duration;   // instante do acidente no replay
     if (e.isPlayer) {
         // primeiro o piloto vê a batida; depois o aviso
         setTimeout(() => { if (st.race && st.race.player === e) $('acidente').classList.remove('escondido'); }, 2500);
@@ -1051,9 +1057,9 @@ function crashEvent(ev) {
     } else toast('BANDEIRA AMARELA · acidente forte com ' + e.driver.name + ', resgate na pista', 5);
 }
 // carro destruído: capota ou rodopia no ar, perde rodas e fica soltando fumaça até o resgate
-function crashVisual(e, model) {
+function crashVisual(e, model, tAt) {
     const cr = e.crash; if (!cr || !st.race) return;
-    const t = st.race.time - e.outT, root = model.root;
+    const t = tAt ?? st.race.time - e.outT, root = model.root;
     if (cr.flip) {
         const u = Math.min(1, t / 1.5);
         root.position.y += 2.6 * cr.sev * Math.sin(Math.PI * u);           // voa e cai

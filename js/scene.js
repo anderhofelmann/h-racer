@@ -94,7 +94,7 @@ export function buildWorld(track, renderer, settings) {
     const road = new THREE.Mesh(ribbon(track, half, -half, { vScale: 12, uWidth: 1.2 }), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.92 }));
     road.receiveShadow = true; scene.add(road);
     // faixa dos boxes (autódromos): asfalto do lado dos boxes, da entrada (antes da linha) até a saída
-    if (!track.street) {
+    {
         const L = track.length, inPit = (i) => { const s = i * 2; return s > L - 340 || s < 430; };
         // borda da esquerda primeiro (face para cima), dos dois lados
         const ps = track.pitSide, e1 = ps * (half + 3.4), e2 = ps * (half + 10.6), pa = Math.max(e1, e2), pb = Math.min(e1, e2);
@@ -117,7 +117,6 @@ export function buildWorld(track, renderer, settings) {
             const mg = new THREE.PlaneGeometry(2.6, 6.2); mg.rotateX(-Math.PI / 2);
             const mark = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
             put(mark, s, P.boxLat, 0.03);
-            if (track.street) return;   // no circuito de rua não há espaço para garagens
             // garagem: fundo, paredes, teto e placa com o nome da equipe, aberta para a faixa
             const g = new THREE.Group(), depth = 5, wid = P.boxGap - 1, base = P.boxLat + P.side * 2.4;
             const back = new THREE.Mesh(new THREE.BoxGeometry(wid, 4, 0.3), dark); back.position.set(0, 2, -depth); g.add(back);
@@ -209,6 +208,25 @@ export function buildWorld(track, renderer, settings) {
         g.setIndex(idx); g.computeVertexNormals();
         const w = new THREE.Mesh(g, wallMats); w.castShadow = false; w.receiveShadow = true; scene.add(w);
     }
+    // muro dos boxes (rua): mureta entre a pista e a faixa dos boxes, com as propagandas
+    if (street) {
+        const lat = track.pitSide * track.pitWallLat(), N = track.n, pos = [], uv = [], idx = [];
+        let vi = 0, run = 0;
+        for (let k = 0; k <= N; k++) {
+            const i = k % N, on = track.hasPitWall(i);
+            if (!on) { run = 0; continue; }
+            const x = track.x[i] + track.leftX(i) * lat, z = track.z[i] + track.leftZ(i) * lat, y = track.heightAt(i, lat);
+            pos.push(x, y - 0.3, z, x, y + 1.1, z);
+            const uu = -track.pitSide * k * STEP / 12; uv.push(uu, 0, uu, 1);
+            if (run > 0) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
+            vi += 2; run++;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: wallMats[2].map, side: THREE.DoubleSide, roughness: 0.7 }));
+        m.receiveShadow = true; scene.add(m);
+    }
     // linha de largada (xadrez) e grid
     const checker = canvasTex(64, 16, (x, w, h) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; x.fillRect(i * 4, j * 4, 4, 4); } }, false);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(track.width, 1.4), new THREE.MeshStandardMaterial({ map: checker, roughness: 0.7 }));
@@ -239,7 +257,7 @@ export function buildWorld(track, renderer, settings) {
     for (const [from, to, side, kind] of (street ? [[40, 260, 1, 'stand'], [40, 260, -1, 'pits']] : [[30, 330, 1, 'stand'], [-150, 10, 1, 'stand'], [40, 300, -1, 'pits']])) {
         const i0 = Math.round(from / STEP + track.n) % track.n, i1 = Math.round(to / STEP + track.n) % track.n;
         const mid = Math.round((from + to) / 2 / STEP + track.n) % track.n, len = to - from;
-        const off = track.wall + (kind === 'stand' ? 9 : 14) + (street ? 4 : 0);
+        const off = kind === 'pits' ? half + (street ? 32 : 28) : track.wall + 9 + (street ? 4 : 0);   // prédio dos boxes atrás das garagens
         const g = new THREE.Group();
         if (kind === 'stand') {
             for (let t = 0; t < 5; t++) { const step = new THREE.Mesh(new THREE.BoxGeometry(len, 1.2, 2.4), standMat); step.position.set(0, 0.6 + t * 1.2, t * 2.2); step.castShadow = true; step.receiveShadow = true; g.add(step); }
@@ -291,8 +309,9 @@ export function buildWorld(track, renderer, settings) {
             for (const s of [1, -1]) {
                 const d = track.wall + 8 + Math.random() * 6, w = 14 + Math.random() * 16, hgt = 9 + Math.random() * 34;
                 const x = track.x[i] + track.leftX(i) * s * (d + w / 2), z = track.z[i] + track.leftZ(i) * s * (d + w / 2);
-                // não deixa prédio em cima de outro trecho da pista
-                let ok = true;
+                // não deixa prédio em cima de outro trecho da pista nem na área dos boxes
+                const sI = i * STEP, Lt = track.length;
+                let ok = !(s === track.pitSide && (sI > Lt - 380 || sI < 470));
                 for (let j = 0; j < track.n; j += 4) if ((track.x[j] - x) ** 2 + (track.z[j] - z) ** 2 < (track.wall + w * 0.75) ** 2) { ok = false; break; }
                 if (!ok) continue;
                 qb.setFromAxisAngle(new THREE.Vector3(0, 1, 0), track.heading[i]);

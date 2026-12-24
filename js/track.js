@@ -111,11 +111,13 @@ export class Track {
             // oval: faixa de asfalto do lado de dentro (lado dos boxes) antes do muro
             const pi = this.pitSide > 0 ? 0 : 1;
             if (this.def.wallInside) raw[pi][i] = Math.max(raw[pi][i], half + this.def.wallInside);
-            // autódromo: na área das garagens (lado dos boxes, junto à reta) o muro fica mais longe
-            if (!this.street) {
-                // rampa de 70 m em cada ponta (sem degrau, que a colisão lateral não segura bem)
-                const s = i * 2, L = N * 2, out = s > L - 120 || s < 230 ? 0 : Math.min(s > L / 2 ? L - 120 - s : s - 230, 999);
-                if (out < 70) raw[pi][i] = Math.max(raw[pi][i], half + 25 - (out / 70) * (25 - (raw[pi][i] - half)));
+            // área das garagens (lado dos boxes, junto à reta): o muro fica mais longe. Na rua, a faixa dos boxes
+            // inteira (entrada, vagas e saída) fica fora da pista, então o recuo cobre toda ela.
+            {
+                const s = i * 2, L = N * 2, z0 = this.street ? L - 345 : L - 120, z1 = this.street ? 435 : 230, R = this.street ? 40 : 70;
+                // rampa em cada ponta (sem degrau, que a colisão lateral não segura bem)
+                const out = s > z0 || s < z1 ? 0 : Math.min(s > L / 2 ? z0 - s : s - z1, 999);
+                if (out < R) raw[pi][i] = Math.max(raw[pi][i], half + 25 - (out / R) * (25 - (raw[pi][i] - half)));
             }
         }
         // suaviza para a barreira não fazer degraus
@@ -127,6 +129,11 @@ export class Track {
     }
     // distância da barreira ao centro, no lado indicado (lat > 0 = esquerda)
     wallAt(i, side) { return this.wallSide[side > 0 ? 0 : 1][i]; }
+    // muro dos boxes (rua): separa a pista da faixa dos boxes no trecho das vagas
+    hasPitWall(i) { if (!this.street) return false; const s = i * STEP, L = this.length; return s > L - 120 || s < 290; }   // começa depois da saída da última curva
+    pitWallLat() { return this.width / 2 + 2.0; }
+    // barreira mais próxima do lado indicado (muro externo ou muro dos boxes)
+    barrierAt(i, side) { const w = this.wallAt(i, side); return this.hasPitWall(i) && Math.sign(side) === this.pitSide ? Math.min(w, this.pitWallLat()) : w; }
 
     build() {
         const P = this.def.points, n = P.length;

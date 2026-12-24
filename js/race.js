@@ -9,10 +9,10 @@ import { AIDriver, DRIVERS, TEAMS, collideCars } from './ai.js';
 export function pitLaneOf(track) {
     const L = track.length, w = track.def.width, street = track.street;
     const ps = track.pitSide ?? -1;   // lado dos boxes
-    const lat = ps * (street ? w / 2 - 1.6 : w / 2 + 7);
+    const lat = ps * (w / 2 + 7);   // faixa separada da pista (na rua também, fora do muro dos boxes)
     return {
-        lat, boxLat: street ? lat : lat + ps * 3.4, side: ps, entry: L - 330, lane: L - 220, laneEnd: 300, exit: 420, speed: 22.2,
-        boxStart: 40, boxGap: street ? 13 : 15,
+        lat, boxLat: lat + ps * 3.4, side: ps, entry: L - 330, lane: L - 220, laneEnd: 300, exit: 420, speed: 22.2,
+        boxStart: 40, boxGap: 15, street,
         // vaga da equipe: a campeã fica na primeira
         boxOf(team) { return this.boxStart + ((TEAMS[team].lastRank || team + 1) - 1) * this.boxGap; },
     };
@@ -223,7 +223,7 @@ export class Race {
                 const ox = fx * lon + cx * lat, oz = fz * lon + cz * lat;
                 const pl = n.lat + ox * lx0 + oz * lz0;             // posição lateral deste canto na pista
                 const ic = ((n.i + Math.round((ox * tr.tx[n.i] + oz * tr.tz[n.i]) / STEP)) % tr.n + tr.n) % tr.n;   // amostra da pista onde está este canto
-                const pen = Math.abs(pl) - (tr.wallAt(ic, pl) - 0.15);
+                const pen = Math.abs(pl) - (tr.barrierAt(ic, pl) - 0.15);
                 if (pen > depth) { depth = pen; side = Math.sign(pl); hitLon = lon; }
                 if (lon > 0) penF = Math.max(penF, pen); else if (lon < 0) penR = Math.max(penR, pen);
             }
