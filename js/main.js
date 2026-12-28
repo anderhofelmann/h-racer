@@ -22,7 +22,7 @@ import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePo
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', team: null, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', team: null, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -63,6 +63,7 @@ const TOUCH = Input.isTouchDevice();
 if (TOUCH) { input.attachTouch($('toque')); document.body.classList.add('toque-ativo'); }
 const sound = new Sound();
 sound.setVolume(settings.volume);
+settings.mix = Object.assign({ motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, settings.mix);   // canal de música novo nos ajustes antigos
 sound.setMix(settings.mix);
 // rádio da equipe: legenda no painel + voz do navegador
 const radio = new Radio(sound, settings, (text) => {
@@ -173,7 +174,7 @@ function startSession(mode, champ = false, keepWeather = false) {
     const p = st.race.player;
     st.camYaw = p.car.yaw; st.camPos.set(p.car.x, 2, p.car.z);
     rec.reset();
-    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null; st.statSent = false;
+    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null; st.statSent = false; st.finishedMusic = false;
     world.racingLine.visible = !!settings.line;
     showScreen('play');
     $('hModo').textContent = (mode === 'relogio' ? 'Contra o relógio' : mode === 'corrida' ? 'Corrida' : 'Treino livre') + (st.weather === 'chuva' ? ' · chuva' : '');
@@ -250,7 +251,7 @@ function handleEvents() {
         else if (ev.type === 'quebra') toast(ev.entity.driver.name + ' com problema de ' + ev.reason + ', perdendo ritmo', 4);
         else if (ev.type === 'abandono') toast('ABANDONO · ' + ev.entity.driver.name + ' (' + ev.reason + ')', 4);
         else if (ev.type === 'rodada' && ev.entity !== race.player) { const c = ev.entity.car, p = race.player.car; if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < 400 * 400) toast(ev.entity.driver.name + ' rodou!', 3); }
-        else if (ev.type === 'chegada' && ev.entity.isPlayer) { toast('Você terminou em ' + ev.entity.pos + 'º'); st.resultsT = 3; }
+        else if (ev.type === 'chegada' && ev.entity.isPlayer) { toast('Você terminou em ' + ev.entity.pos + 'º'); st.resultsT = 3; st.finishedMusic = true; music('chegada'); }
     }
     if (st.eng) for (const ev of race.events) st.eng.event(ev);
     race.events.length = 0;
@@ -609,10 +610,14 @@ function drawTele() {
     $('teleResumo').innerHTML = txt;
 }
 
+// música (protegido: um audio.js antigo em cache não tem a função)
+function music(name) { if (sound.playMusic) sound.playMusic(name); }
+
 // ── teste de som no mixer: toca cada canal sem precisar correr ──
 let previewUntil = 0;
 function previewSound(kind) {
     sound.start(); sound.setMix(settings.mix);
+    if (kind === 'musica') { const cur = sound.musicCur || 'menu'; sound.musicCur = null; music(cur); return; }
     const dur = kind === 'radio' ? 0 : kind === 'tudo' ? 6.5 : 3.2;
     const t0 = performance.now(); previewUntil = t0 + dur * 1000;
     if (kind === 'radio' || kind === 'tudo') setTimeout(() => radio.say(`Rádio check, ${firstName()}. Está me ouvindo bem? Pneus na temperatura, carro pronto.`, { prio: 3, force: true }), kind === 'tudo' ? 900 : 0);
@@ -683,6 +688,10 @@ function showScreen(name) {
     $('toque').classList.toggle('escondido', !(TOUCH && name === 'play'));
     $('replay').classList.toggle('escondido', name !== 'replay');
     sound.setReplay(name === 'replay');
+    // música: menu nas telas do menu; corrida pilotando; a da vitória a partir da linha de chegada até o resultado
+    if (name === 'play') music(st.finishedMusic ? 'chegada' : 'corrida');
+    else if (name === 'resultado' || name === 'replay') { if (!st.finishedMusic) music('menu'); }
+    else if (name !== 'pause' && !((name === 'ajustes' || name === 'acerto') && st.returnTo === 'pause')) { st.finishedMusic = false; music('menu'); }
     if (name === 'pause') drawTele();
     if (name === 'pause') document.querySelector('#pausa [data-acao="reiniciar"]').textContent = st.qsim ? 'Encerrar a classificação' : st.mode === 'corrida' ? 'Recomeçar a corrida' : 'Recomeçar a volta';
     document.body.classList.toggle('jogando', name === 'play');
@@ -876,7 +885,7 @@ function renderSettings() {
     const sh = $('optSombras'); sh.checked = !!settings.shadows;
     sh.onchange = () => { settings.shadows = sh.checked; renderer.shadowMap.enabled = sh.checked; world.sun.castShadow = sh.checked; scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); saveSettings(settings); };
     document.querySelectorAll('[data-mix]').forEach((el) => {
-        el.value = settings.mix[el.dataset.mix];
+        el.value = settings.mix[el.dataset.mix] ?? 0.8;
         el.oninput = () => { settings.mix[el.dataset.mix] = +el.value; sound.setMix(settings.mix); saveSettings(settings); };
     });
     document.querySelectorAll('[data-teste]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); previewSound(b.dataset.teste); }; });

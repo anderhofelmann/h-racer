@@ -138,6 +138,10 @@ Na corrida, com danos ligados, uma pancada muito forte (de frente para o muro ac
 
 Se o acidente for com você, a equipe chama pelo rádio, e aparece o aviso de que **a sua corrida acabou**: dano irrecuperável no carro e lesões no corpo, com atendimento no centro médico do circuito. O resto da corrida é simulado e o resultado mostra o seu **abandono**, que não pontua no campeonato e conta como abandono nas estatísticas da conta. Batidas entre dois adversários só causam dano comum.
 
+### Música
+
+Três músicas acompanham o jogo (pasta `audio/`): **Grid Position One** no menu e nas telas de ajustes, **Checkered Flag Triumph** durante a pilotagem (corrida, treino e contra o relógio) e **Volta da Vitória** a partir do momento em que você cruza a linha de chegada, até a tela de resultado. A troca entre elas é suave, e a música abaixa um pouco quando o rádio da equipe fala. O volume fica no mixer de **Ajustes → Som**, no canal **Música**, junto com motor, efeitos, outros carros e rádio.
+
 ### Conta do jogador
 
 O jogo abre numa tela de **entrar ou cadastrar** (nome, e-mail e senha), como os outros jogos. Depois de entrar, ficam guardados na conta, e não só no navegador:

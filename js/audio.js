@@ -16,12 +16,18 @@ export class Sound {
                 a.setAttribute('playsinline', ''); a.volume = 0; a.play().catch(() => {});
             } catch {}
         }
-        if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
+        if (this.ctx) {
+            if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+            // o navegador pode ter barrado a música antes do primeiro clique: tenta de novo
+            const tr = this.tracks && this.tracks[this.musicCur]; if (tr && tr.el.paused) tr.el.play().catch(() => {});
+            return;
+        }
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         const c = this.ctx = new AC({ latencyHint: 'interactive' });
         if (c.state !== 'running') c.resume().catch(() => {});
         this.build();
+        if (this.musicWant !== undefined) { const w = this.musicWant; this.musicCur = undefined; this.playMusic(w); }
     }
 
     build() {
@@ -127,14 +133,53 @@ export class Sound {
         });
     }
 
+    // ── música: menu, corrida e chegada, com troca suave (o volume vem do mixer, canal "musica") ──
+    playMusic(name) {
+        this.musicWant = name;
+        if (!this.ctx) return;   // começa quando o som for liberado (primeiro clique ou tecla)
+        if (!this.musicBus) {
+            this.musicBus = this.ctx.createGain(); this.musicBus.gain.value = 0;
+            this.musicBus.connect(this.ctx.destination);   // fora do compressor: o motor não "bombeia" a música
+            this.tracks = {};
+        }
+        if (this.musicCur === name) return;
+        const c = this.ctx, t = c.currentTime;
+        // a faixa anterior some em 1,2 s
+        if (this.musicCur && this.tracks[this.musicCur]) {
+            const old = this.tracks[this.musicCur];
+            old.g.gain.setTargetAtTime(0, t, 0.35);
+            clearTimeout(old.stopT); old.stopT = setTimeout(() => { if (this.musicCur !== old.name) old.el.pause(); }, 1800);
+        }
+        this.musicCur = name;
+        if (!name) return;
+        let tr = this.tracks[name];
+        if (!tr) {
+            const el = new Audio('audio/' + name + '.mp3'); el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+            const g = c.createGain(); g.gain.value = 0;
+            c.createMediaElementSource(el).connect(g).connect(this.musicBus);
+            tr = this.tracks[name] = { el, g, name };
+        }
+        clearTimeout(tr.stopT);
+        if (name === 'chegada') tr.el.currentTime = 0;   // a música da vitória sempre do começo
+        tr.el.play().catch(() => {});
+        tr.g.gain.setTargetAtTime(1, t, 0.3);
+        this.musicLevel();
+    }
+    musicLevel() {
+        if (!this.musicBus) return;
+        const v = (this.mix.musica ?? 0.6) * this.volume * (this.duck < 1 ? 0.55 : 1);
+        this.musicBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.08);
+    }
+
     get running() { return !!this.ctx && this.ctx.state === 'running'; }
-    setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
+    setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; this.musicLevel(); }
     setMix(mix) {
         Object.assign(this.mix, mix);
         if (!this.ctx) return;
         const t = this.ctx.currentTime;
         for (const k of ['motor', 'efeitos', 'carros']) this.bus[k].gain.setTargetAtTime(this.mix[k] * this.duck * (this.replayMul ?? 1) * (k === 'motor' && this.replayMul < 1 ? 0.6 : 1), t, 0.05);
         this.bus.radio.gain.setTargetAtTime(this.mix.radio, t, 0.05);
+        this.musicLevel();
     }
     // replay: motor e efeitos bem mais discretos
     setReplay(on) { const m = on ? 0.45 : 1; if (this.replayMul === m) return; this.replayMul = m; this.setMix({}); }
