@@ -129,7 +129,7 @@ async function startGame() {
     $('conta').classList.add('escondido'); $('carregando').classList.remove('escondido');
     if (S.user) hydrate(S.user);
     hook();
-    await import('./main.js?v=48');
+    await import('./main.js?v=51');
 }
 
 (async function boot() {

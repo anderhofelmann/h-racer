@@ -327,3 +327,11 @@ body.toque-ativo #hud .ajudas, body.toque-ativo #hud .tempos .setores { display:
 .acidente-cartao h2 { margin: 0; font: italic 800 44px/1 'Barlow Condensed', sans-serif; color: #FF6A5E; }
 .acidente-cartao p { margin: 0; font-size: 15px; line-height: 1.45; }
 #acidente { place-items: end center; padding-bottom: 120px; background: linear-gradient(0deg, rgba(90, 8, 8, 0.45), rgba(5, 7, 10, 0) 60%); }
+/* bandeira que o fiscal está mostrando à frente */
+.bandeira { position: absolute; top: 196px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 9px; font: 700 18px 'Barlow Condensed', sans-serif; letter-spacing: 1px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+.b-verde { background: #19c45a; color: #04210f; } .b-amarela { background: #ffd21f; color: #2a2200; } .b-branca { background: #f4f4f4; color: #15181d; }
+.b-azul { background: #1f6fff; color: #fff; } .b-preta { background: #111; color: #fff; border: 1px solid #555; }
+.b-quadriculada { color: #111; background: repeating-conic-gradient(#f4f4f4 0 25%, #d0d0d0 0 50%) 0 0 / 16px 16px; }
+.musicas { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 13px; }
+.musicas .rotulo { width: 100%; }
+.musicas label { display: flex; align-items: center; gap: 6px; }

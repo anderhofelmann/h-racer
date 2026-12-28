@@ -138,9 +138,17 @@ Na corrida, com danos ligados, uma pancada muito forte (de frente para o muro ac
 
 Se o acidente for com você, a equipe chama pelo rádio, e aparece o aviso de que **a sua corrida acabou**: dano irrecuperável no carro e lesões no corpo, com atendimento no centro médico do circuito. O resto da corrida é simulado e o resultado mostra o seu **abandono**, que não pontua no campeonato e conta como abandono nas estatísticas da conta. Batidas entre dois adversários só causam dano comum.
 
+### Fiscais de bandeira e outdoors
+
+Postos de fiscais ao longo da pista (a cada ~320 m, atrás do muro, do lado de fora da curva) e um na linha de chegada agitam as bandeiras conforme a corrida: **verde** na largada e quando o trecho é liberado, **amarela** antes de um carro rodado, quebrado ou acidentado, **branca** com o resgate na pista, **azul** quando o líder vai colocar uma volta em você, **preta** se você for desclassificado e **quadriculada** na chegada. A bandeira do próximo posto aparece também no alto da tela.
+
+Outdoors grandes, iluminados e virados para quem vem pilotando ficam antes das freadas, nas saídas de curva e ao longo das retas, com Casas Curitiba e Brise Esquadrias (com os logos), Andersoft, o H-Racer e os patrocinadores das equipes.
+
+Seu carro é sempre o **número 19** (o companheiro de equipe usa o 20); as outras equipes são numeradas pela classificação da temporada passada.
+
 ### Música
 
-Três músicas acompanham o jogo (pasta `audio/`): **Grid Position One** no menu e nas telas de ajustes, **Checkered Flag Triumph** durante a pilotagem (corrida, treino e contra o relógio) e **Volta da Vitória** a partir do momento em que você cruza a linha de chegada, até a tela de resultado. A troca entre elas é suave, e a música abaixa um pouco quando o rádio da equipe fala. O volume fica no mixer de **Ajustes → Som**, no canal **Música**, junto com motor, efeitos, outros carros e rádio.
+Três músicas acompanham o jogo (pasta `audio/`): **Grid Position One** no menu e nas telas de ajustes, **Checkered Flag Triumph** durante a pilotagem (corrida, treino e contra o relógio) e **Volta da Vitória** a partir do momento em que você cruza a linha de chegada, até a tela de resultado. A troca entre elas é suave, e a música abaixa um pouco quando o rádio da equipe fala. O volume fica no mixer de **Ajustes → Som**, no canal **Música**, junto com motor, efeitos, outros carros e rádio. Em **Quando tocar música** dá para escolher: **só durante a corrida** (padrão: a música para quando você cruza a linha), corrida e chegada, sempre, ou nunca.
 
 ### Conta do jogador
 

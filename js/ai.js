@@ -146,14 +146,16 @@ export function assignNumbers(playerSkill = 0.82) {
     });
     const order = TEAMS.map((_, t) => t).sort((a, b) => strength[b] - strength[a]);
     LAST_SEASON.length = 0;
+    // números: o jogador sempre com o 19 (e o companheiro de equipe com o 20); as outras equipes pela classificação
+    const pool = []; for (let n = 1; n <= 2 * TEAMS.length; n++) if (n !== 19 && n !== 20) pool.push(n);
     order.forEach((t, r) => {
         // pontos aproximados de uma temporada de 20 corridas, só para mostrar a tabela
         const pts = Math.round(20 * (POINTS[r] + (POINTS[r + 1] || 0)) * 0.55 + (9 - r) * 7);
         LAST_SEASON.push({ team: t, rank: r + 1, points: pts });
         TEAMS[t].lastRank = r + 1; TEAMS[t].lastPoints = pts;
         const pair = DRIVERS.filter((d) => d.team === t).sort((a, b) => b.skill - a.skill);
-        if (t === 0) { pair.forEach((d) => { d.number = 2 * r + 2; }); TEAMS[t].playerNumber = 2 * r + 1; }
-        else { pair[0].number = 2 * r + 1; if (pair[1]) pair[1].number = 2 * r + 2; }
+        if (t === 0) { pair.forEach((d) => { d.number = 20; }); TEAMS[t].playerNumber = 19; }
+        else { pair[0].number = pool.shift(); if (pair[1]) pair[1].number = pool.shift(); }
     });
     return TEAMS[0].playerNumber;
 }

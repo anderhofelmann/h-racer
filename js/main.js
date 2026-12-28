@@ -15,6 +15,8 @@ import { Effects } from './effects.js';
 import { QualiSim } from './qualify.js';
 import { PitCrews } from './pitcrew.js';
 import { Rescue } from './rescue.js';
+import { Marshals, FLAG_NAMES } from './marshals.js';
+import { buildBillboards } from './billboards.js';
 import { Radio, Engineer } from './radio.js';
 import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
@@ -63,7 +65,8 @@ const TOUCH = Input.isTouchDevice();
 if (TOUCH) { input.attachTouch($('toque')); document.body.classList.add('toque-ativo'); }
 const sound = new Sound();
 sound.setVolume(settings.volume);
-settings.mix = Object.assign({ motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, settings.mix);   // canal de música novo nos ajustes antigos
+settings.mix = Object.assign({ motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, settings.mix);
+settings.musicOn = Object.assign({ menu: false, corrida: true, chegada: false }, settings.musicOn);   // padrão: música só durante a corrida   // canal de música novo nos ajustes antigos
 sound.setMix(settings.mix);
 // rádio da equipe: legenda no painel + voz do navegador
 const radio = new Radio(sound, settings, (text) => {
@@ -117,6 +120,8 @@ function loadTrack(id) {
     st.fx = new Effects(scene, track, settings.quality);
     st.crews = new PitCrews(scene, track);
     st.rescue = new Rescue(scene, track);
+    st.marshals = new Marshals(scene, track);
+    buildBillboards(scene, track);
     previewAtmosphere();
     hudMap = mapPath($('hMapa'));
     const m = mapPath($('pistaMapa'), 14); m.car.style.display = 'none'; m.ghost.style.display = 'none';
@@ -611,7 +616,7 @@ function drawTele() {
 }
 
 // música (protegido: um audio.js antigo em cache não tem a função)
-function music(name) { if (sound.playMusic) sound.playMusic(name); }
+function music(name) { if (!sound.playMusic) return; sound.playMusic(name && (settings.musicOn || {})[name] === false ? null : name); }
 
 // ── teste de som no mixer: toca cada canal sem precisar correr ──
 let previewUntil = 0;
@@ -672,7 +677,7 @@ function renderSetup() {
 function renderGarage() {
     const t = myTeam(), f = $('garagemForm');
     const T0 = TEAMS_LIST[0];
-    $('gNumero').textContent = `${T0.playerNumber} (sua equipe foi ${T0.lastRank}ª na temporada passada, com ${T0.lastPoints} pontos)`;
+    $('gNumero').textContent = `${T0.playerNumber} (número da sua equipe; ela foi ${T0.lastRank}ª na temporada passada, com ${T0.lastPoints} pontos)`;
     const set = (k, v) => { settings.team = { ...myTeam(), [k]: v }; saveSettings(settings); rebuildPlayerModel(); };
     f.querySelectorAll('[data-eq]').forEach((el) => {
         const k = el.dataset.eq; el.value = t[k];
@@ -888,6 +893,16 @@ function renderSettings() {
         el.value = settings.mix[el.dataset.mix] ?? 0.8;
         el.oninput = () => { settings.mix[el.dataset.mix] = +el.value; sound.setMix(settings.mix); saveSettings(settings); };
     });
+    // quando tocar música: só na corrida, corrida e chegada, sempre ou nunca
+    const MQ = { corrida: { menu: false, corrida: true, chegada: false }, 'corrida-chegada': { menu: false, corrida: true, chegada: true }, sempre: { menu: true, corrida: true, chegada: true }, nunca: { menu: false, corrida: false, chegada: false } };
+    const mq = $('optMusicaQuando'), m0 = settings.musicOn;
+    mq.value = Object.keys(MQ).find((k) => ['menu', 'corrida', 'chegada'].every((s) => MQ[k][s] === (m0[s] !== false))) || 'corrida';
+    mq.onchange = () => {
+        settings.musicOn = { ...MQ[mq.value] }; saveSettings(settings);
+        // aplica já na música da tela atual (aqui nos ajustes: menu, ou corrida se veio da pausa)
+        const cur = st.returnTo === 'pause' ? (st.finishedMusic ? 'chegada' : 'corrida') : 'menu';
+        music(cur);
+    };
     document.querySelectorAll('[data-teste]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); previewSound(b.dataset.teste); }; });
     const vol = $('optVolume'); vol.value = settings.volume;
     vol.oninput = () => { settings.volume = +vol.value; sound.setVolume(settings.volume); saveSettings(settings); };
@@ -1262,6 +1277,13 @@ function frame(now) {
     if (st.crews && st.race) st.crews.update(dt, st.race.entities);
     if (st.rescue && st.screen === 'play') st.rescue.update(dt);
     if (st.screen === 'play') updateLooseWheels(dt);
+    // fiscais de bandeira e a bandeira que o jogador está vendo
+    if (st.marshals) {
+        const racing = st.race && (st.screen === 'play' || st.screen === 'pause');
+        st.marshals.update(dt, racing ? st.race : null, st.rescue);
+        const f = racing ? st.marshals.flagFor(st.race) : null, hb = $('hBandeira');
+        if (f !== st.flagShown) { st.flagShown = f; hb.className = 'bandeira' + (f ? ' b-' + f : ' escondido'); hb.textContent = f ? FLAG_NAMES[f] : ''; }
+    }
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
         const qt = onTrack(e.idx, e.lat, q.yaw);
