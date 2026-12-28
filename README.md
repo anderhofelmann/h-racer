@@ -140,7 +140,7 @@ Se o acidente for com você, a equipe chama pelo rádio, e aparece o aviso de qu
 
 ### Classificação para o grid
 
-Na **Corrida**, a preparação tem a escolha **Largada**: **classificação na pista** ou **posição definida** (último, meio ou pole). Na classificação você tem até 3 voltas lançadas contra o relógio, enquanto os adversários fazem as voltas deles na mesma física; o melhor tempo de cada um define o grid, e a tabela da classificação aparece antes da largada (dá para encerrar antes pela pausa). No **Campeonato**, a mesma escolha fica em **Largada de cada etapa**: classificação na pista ou grid definido pela tabela do campeonato.
+Na **Corrida**, a preparação tem a escolha **Largada**: **classificação na pista** ou **posição definida** (último, meio ou pole). Na classificação você tem até 3 voltas lançadas contra o relógio. Parte do grid (2 a 5 carros) fica na pista junto com você, alternando volta lançada e volta de resfriamento: é preciso ultrapassar quem está devagar, e eles também perdem tempo quando pegam você ou outro carro; vale a melhor volta deles na sessão. Os outros adversários classificam em outro momento (simulados na mesma física) e também podem perder tempo com tráfego. O melhor tempo de cada um define o grid, e a tabela da classificação aparece antes da largada (dá para encerrar antes pela pausa). No **Campeonato**, a mesma escolha fica em **Largada de cada etapa**: classificação na pista ou grid definido pela tabela do campeonato.
 
 ### Fiscais de bandeira e outdoors
 

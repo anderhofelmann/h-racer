@@ -24,8 +24,10 @@ export class QualiSim {
             const c = this.cur, e = c.r.entities[0];
             c.r.step({}); c.r.events.length = 0; c.steps++; n++;
             if (e.finished || c.steps > 240 * 400) {
-                // pequena variação de volta para volta, como na vida real
-                this.times[c.s] = e.bestLap != null ? e.bestLap + (Math.random() - 0.3) * 0.35 : null;
+                // pequena variação de volta para volta, como na vida real, e o tráfego: quem classifica em outro
+                // momento também pega carro lento na volta lançada (cerca de metade perde de 0,1 a 1,2 s)
+                const traffic = Math.random() < 0.5 ? 0.1 + Math.random() * 1.1 : 0;
+                this.times[c.s] = e.bestLap != null ? e.bestLap + (Math.random() - 0.3) * 0.35 + traffic : null;
                 this.cur = null;
             }
         }

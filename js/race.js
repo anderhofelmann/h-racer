@@ -41,6 +41,8 @@ export class Race {
         } else {
             const ais = race ? DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n - 1) : [];
             grid = ais.slice();
+            // classificação: alguns adversários na pista junto com o jogador (tráfego)
+            if (!race && opts.traffic) for (const s of opts.traffic) { const d = DRIVERS.find((x) => x.short === s); if (d) grid.push(d); }
             const pos = opts.grid === 'pole' ? 0 : opts.grid === 'meio' ? Math.floor(n / 2) : n - 1;
             grid.splice(pos, 0, me);
         }
@@ -52,8 +54,15 @@ export class Race {
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
                 splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, boxReq: false, nextCompound: null, pit: null, pitStops: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
             this.entities.push(e);
-            if (race) this.placeOnGrid(e, k); else this.placeAt(e, track.def.startOffset, 0);
+            if (race) this.placeOnGrid(e, k);
+            else if (e.isPlayer) this.placeAt(e, track.def.startOffset, 0);
+            else {
+                // tráfego espalhado pela volta, já andando
+                const j = this.entities.length - 1, nt = (opts.traffic || []).length + 1;
+                this.placeAt(e, track.length * j / nt + 60, 0); e.car.vx = 40; e.traffic = true;
+            }
             if (!e.isPlayer) e.ai = new AIDriver(e, track, opts.difficulty);
+            if (e.traffic) { e.ai.basePace = e.ai.pace; e.ai.pace = e.ai.basePace * 0.86; }   // volta de saída
             else if (opts.autopilot) { e.ai = new AIDriver(e, track, 'dificil'); e.ai.pace = 0.97; e.ai.reaction = 0.15; } // piloto automático (testes)
         });
         this.player = this.entities.find((e) => e.isPlayer);
@@ -167,7 +176,7 @@ export class Race {
                 continue;
             }
             if (e.ai) e.ai.grip = this.effGrip(e);
-            if (!e.isPlayer || this.opts.autopilot) this.aiStrategy(e);
+            if ((!e.isPlayer || this.opts.autopilot) && this.mode === 'corrida') this.aiStrategy(e);
             let cmd;
             if (e.isPlayer && !this.opts.autopilot) cmd = playerCmd;
             else if (e.isPlayer && race1(this)) cmd = this.autopilot(e);
@@ -540,6 +549,8 @@ export class Race {
             if (valid && (e.bestLap == null || time < e.bestLap)) e.bestLap = time;
             this.events.push({ type: 'volta', entity: e, time, valid, splits });
         }
+        // tráfego da classificação: volta lançada (no limite) e volta de resfriamento, alternadas
+        if (e.traffic && e.ai) { const push = (e.lap + 1) % 2 === 1; e.ai.pace = e.ai.basePace * (push ? 1 : 0.74); e.coolLap = !push; }
         e.lap++;
         e.lapStart = tc; e.splits = []; e.invalid = false;
         if (this.mode === 'corrida' && !e.finished && (e.lap > this.opts.laps || (this.checkered && e.lap > 1))) {

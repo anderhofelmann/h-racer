@@ -158,8 +158,9 @@ function startSession(mode, champ = false, keepWeather = false) {
     clearAiModels();
     const c = st.champ;
     st.race = new Race(track, c
-        ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) }
-        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, gridOrder: mode === 'corrida' && st.qualiOrder ? st.qualiOrder : undefined, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
+        ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, traffic: mode === 'relogio' && st.qctx && st.qctx.pending ? st.qctx.traffic : undefined, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) }
+        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, gridOrder: mode === 'corrida' && st.qualiOrder ? st.qualiOrder : undefined, traffic: mode === 'relogio' && st.qctx && st.qctx.pending ? st.qctx.traffic : undefined, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
+    if (st.qctx) st.qctx.pending = false;   // o tráfego vale só para a sessão de classificação que acabou de começar
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
         const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number, sponsors: sponsorsFor(e.driver.team), style: settings.carStyle, ...(e.driver.team === 0 ? { helmet: myTeam().helmet, helmet2: myTeam().helmet2 } : {}) });
@@ -415,13 +416,15 @@ function updateHud() {
             st.lastBigPos = p.pos;
         }
     }
-    if (isRace) {
-        // pontos dos adversários no mapa
+    // pontos dos adversários no mapa (corrida e tráfego da classificação)
+    if (aiModels.length) {
         if (hudMap.others.childElementCount !== aiModels.length) {
             hudMap.others.innerHTML = '';
             for (const { entity } of aiModels) { const c = document.createElementNS(hudMap.ns, 'circle'); c.setAttribute('r', 3.6); c.setAttribute('fill', entity.team.paint); c.setAttribute('stroke', entity.team.accent); c.setAttribute('stroke-width', 1.4); hudMap.others.appendChild(c); }
         }
         aiModels.forEach(({ entity }, k) => { const [ax, az] = hudMap.P(entity.car.x, entity.car.z); const c = hudMap.others.children[k]; c.setAttribute('cx', ax.toFixed(1)); c.setAttribute('cy', az.toFixed(1)); });
+    }
+    if (isRace) {
         // torre de posições: líderes e quem está perto de você
         const rows = [];
         const pi = p.pos - 1, show = new Set([0, 1, 2]);
@@ -964,14 +967,17 @@ function startQuali(champ) {
         field = ['VOC', ...DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n).map((d) => d.short)];
         difficulty = settings.difficulty; label = 'Corrida · ';
     }
-    st.qctx = { champ, field, label };
+    // parte do grid fica na pista junto com você (tráfego de verdade); os outros fazem as voltas em outro momento (simulados)
+    const others = field.filter((x) => x !== 'VOC'), nT = Math.max(2, Math.min(5, Math.round(others.length * 0.3)));
+    const traffic = others.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(nT, others.length));
+    st.qctx = { champ, field, label, traffic, pending: true };
     st.qualiOrder = null;
     startSession('relogio', champ);
-    st.qsim = new QualiSim(track, field.filter((x) => x !== 'VOC'), difficulty, st.weather);
+    st.qsim = new QualiSim(track, others.filter((x) => !traffic.includes(x)), difficulty, st.weather);
     st.qBest = null; st.qLaps = 0; st.qFinishing = false;
     st.eng.c.quali = true;
     st.eng.c.qualiPos = () => {
-        const ts = Object.values(st.qsim ? st.qsim.times : {}).filter((x) => x != null);
+        const ts = [...Object.values(st.qsim ? st.qsim.times : {}), ...(st.race ? st.race.entities.filter((e) => e.traffic).map((e) => e.bestLap) : [])].filter((x) => x != null);
         return { pos: 1 + ts.filter((x) => x < st.qBest).length, total: field.length };
     };
     $('hModo').textContent = 'Classificação' + (st.weather === 'chuva' ? ' · chuva' : '');
@@ -980,7 +986,11 @@ function startQuali(champ) {
 function finishQuali() { if (st.qsim && !st.qFinishing) { st.qFinishing = true; } }
 function showQualiResults() {
     const q = st.qctx, sim = st.qsim;
-    const rows = q.field.map((sh) => ({ sh, d: driverByShort(sh), t: sh === 'VOC' ? st.qBest : sim.times[sh] }));
+    // quem estava na pista com você: vale a melhor volta da sessão; quem não fez volta válida, simula agora
+    const onTrack = {}; for (const e of st.race.entities) if (e.traffic) onTrack[e.driver.short] = e.bestLap;
+    const missing = Object.keys(onTrack).filter((sh) => onTrack[sh] == null);
+    if (missing.length) { const extra = new QualiSim(track, missing, sim.difficulty, st.weather); let n = 0; while (!extra.run(20000) && n++ < 200); Object.assign(onTrack, extra.times); }
+    const rows = q.field.map((sh) => ({ sh, d: driverByShort(sh), t: sh === 'VOC' ? st.qBest : sh in onTrack ? onTrack[sh] : sim.times[sh] }));
     rows.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
     st.qualiOrder = rows.map((r) => r.sh);
     const pos = st.qualiOrder.indexOf('VOC') + 1, best = rows[0].t;
