@@ -98,7 +98,9 @@
     <div class="grupo"><span class="rotulo">SEU PNEU DE LARGADA (NO SECO)</span><div class="tres" data-opcao="startCompound"><button data-v="macio">Macio</button><button data-v="medio">Médio</button><button data-v="duro">Duro</button></div></div>
     <div class="grupo"><span class="rotulo">DESGASTE DOS PNEUS</span><div class="tres" data-opcao="wear"><button data-v="0">Desligado</button><button data-v="1">Normal</button><button data-v="2">Alto</button></div></div>
     <div class="grupo"><span class="rotulo">DANOS NO CARRO</span><div class="dois" data-opcao="damage"><button data-v="1">Ligados</button><button data-v="0">Desligados</button></div></div>
-    <div class="grupo"><span class="rotulo">SUA POSIÇÃO NO GRID</span><div class="tres" data-opcao="grid"><button data-v="ultimo">Último</button><button data-v="meio">Meio</button><button data-v="pole">Pole</button></div></div>
+    <div class="grupo"><span class="rotulo">LARGADA</span><div class="dois" data-opcao="gridMode"><button data-v="quali">Classificação na pista</button><button data-v="manual">Posição definida</button></div></div>
+    <div class="grupo" id="prepGridManual"><span class="rotulo">SUA POSIÇÃO NO GRID</span><div class="tres" data-opcao="grid"><button data-v="ultimo">Último</button><button data-v="meio">Meio</button><button data-v="pole">Pole</button></div></div>
+    <p class="cinza" id="prepGridQuali" style="margin:0;font-size:13px">Antes da largada: até 3 voltas lançadas contra o relógio, junto com os adversários. O melhor tempo de cada um define o grid.</p>
     <button class="principal" data-acao="largar">Ir para o grid</button>
     <button data-acao="voltar-menu">Voltar</button>
   </div>
@@ -296,6 +298,6 @@
   </div>
 </section>
 
-<script type="module" src="js/conta.js?v=14"></script>
+<script type="module" src="js/conta.js?v=16"></script>
 </body>
 </html>

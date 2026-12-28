@@ -138,6 +138,10 @@ Na corrida, com danos ligados, uma pancada muito forte (de frente para o muro ac
 
 Se o acidente for com você, a equipe chama pelo rádio, e aparece o aviso de que **a sua corrida acabou**: dano irrecuperável no carro e lesões no corpo, com atendimento no centro médico do circuito. O resto da corrida é simulado e o resultado mostra o seu **abandono**, que não pontua no campeonato e conta como abandono nas estatísticas da conta. Batidas entre dois adversários só causam dano comum.
 
+### Classificação para o grid
+
+Na **Corrida**, a preparação tem a escolha **Largada**: **classificação na pista** ou **posição definida** (último, meio ou pole). Na classificação você tem até 3 voltas lançadas contra o relógio, enquanto os adversários fazem as voltas deles na mesma física; o melhor tempo de cada um define o grid, e a tabela da classificação aparece antes da largada (dá para encerrar antes pela pausa). No **Campeonato**, a mesma escolha fica em **Largada de cada etapa**: classificação na pista ou grid definido pela tabela do campeonato.
+
 ### Fiscais de bandeira e outdoors
 
 Postos de fiscais ao longo da pista (a cada ~320 m, atrás do muro, do lado de fora da curva) e um na linha de chegada agitam as bandeiras conforme a corrida: **verde** na largada e quando o trecho é liberado, **amarela** antes de um carro rodado, quebrado ou acidentado, **branca** com o resgate na pista, **azul** quando o líder vai colocar uma volta em você, **preta** se você for desclassificado e **quadriculada** na chegada. A bandeira do próximo posto aparece também no alto da tela.

@@ -16,7 +16,7 @@ export class QualiSim {
             if (!this.cur) {
                 const s = this.queue.shift();
                 // sozinho na pista: volta de saída + 2 voltas lançadas; vale a melhor
-                const r = new Race(this.track, { mode: 'corrida', laps: 3, gridOrder: [s], difficulty: this.difficulty, weather: this.weather, assists: {} });
+                const r = new Race(this.track, { mode: 'corrida', laps: 3, gridOrder: [s], difficulty: this.difficulty, weather: this.weather, assists: {}, damage: false });   // volta simulada: sem quebras nem acidentes
                 r.phase = 'running'; r.lights = 0;
                 for (const e of r.entities) e.reactT = 0;
                 this.cur = { r, s, steps: 0 };

@@ -18,13 +18,13 @@ import { Rescue } from './rescue.js';
 import { Marshals, FLAG_NAMES } from './marshals.js';
 import { buildBillboards } from './billboards.js';
 import { Radio, Engineer } from './radio.js';
-import { DIFFICULTY, TEAMS as TEAMS_LIST } from './ai.js';
+import { DIFFICULTY, TEAMS as TEAMS_LIST, DRIVERS } from './ai.js';
 import { newSeason, addResult, driverStandings, teamStandings, gridOrder, racePoints, loadSeason, saveSeason, driverByShort } from './championship.js';
 
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('piloto') === 'auto';
 const $ = (id) => document.getElementById(id);
-const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', team: null, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
+const settings = Object.assign({ track: 'serra-alta', opponents: 11, laps: 3, difficulty: 'medio', grid: 'meio', campOpponents: 11, campLaps: 3, campDifficulty: 'medio', campQuali: true, gridMode: 'manual', vibration: true, autoQuality: true, mirrors: true, startCompound: 'medio', wear: 1, damage: 1, setups: {}, playerName: '', radio: true, radioVoice: true, carStyle: 'original', team: null, mix: { motor: 0.8, efeitos: 0.8, carros: 0.8, radio: 1, musica: 0.6 }, weather: 'seco', time: 'dia', halo: 'olhos', wheelRotation: 900, touchSteer: 'arrastar', wheel: null }, loadSettings());
 const TRACK_IDS = Object.keys(TRACKS);
 if (params.get('pista') && TRACKS[params.get('pista')]) settings.track = params.get('pista');
 if (!TRACKS[settings.track]) settings.track = TRACK_IDS[0];
@@ -159,7 +159,7 @@ function startSession(mode, champ = false, keepWeather = false) {
     const c = st.champ;
     st.race = new Race(track, c
         ? { mode, laps: c.laps, gridOrder: st.qualiOrder || gridOrder(c), difficulty: c.difficulty, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) }
-        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
+        : { mode, laps: settings.laps, opponents: settings.opponents, difficulty: settings.difficulty, grid: settings.grid, gridOrder: mode === 'corrida' && st.qualiOrder ? st.qualiOrder : undefined, assists: assistsFromSettings(), autopilot: AUTO, weather: st.weather, startCompound: settings.startCompound, wearMul: settings.wear, damage: settings.damage !== 0, setup: setupFor(track.id) });
     for (const e of st.race.entities) {
         if (e.isPlayer) { e.model = playerModel; continue; }
         const model = createCar({ paint: e.team.paint, accent: e.team.accent, number: e.driver.number, sponsors: sponsorsFor(e.driver.team), style: settings.carStyle, ...(e.driver.team === 0 ? { helmet: myTeam().helmet, helmet2: myTeam().helmet2 } : {}) });
@@ -732,7 +732,7 @@ function renderCamp() {
           <div class="grupo"><span class="rotulo">ADVERSÁRIOS</span><div class="tres">${opt('campOpponents', [[5, '5'], [11, '11'], [19, '19']])}</div></div>
           <div class="grupo"><span class="rotulo">VOLTAS POR CORRIDA</span><div class="tres">${opt('campLaps', [[3, '3'], [5, '5'], [10, '10']])}</div></div>
           <div class="grupo"><span class="rotulo">DIFICULDADE</span><div class="tres">${opt('campDifficulty', [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']])}</div></div>
-          <div class="grupo"><span class="rotulo">CLASSIFICAÇÃO ANTES DE CADA CORRIDA</span><div class="dois">${opt('campQuali', [[true, 'Sim (até 3 voltas)'], [false, 'Não']])}</div></div>
+          <div class="grupo"><span class="rotulo">LARGADA DE CADA ETAPA</span><div class="dois">${opt('campQuali', [[true, 'Classificação na pista (até 3 voltas)'], [false, 'Grid definido pela tabela']])}</div></div>
           <div class="botoes"><button class="principal" data-campacao="comecar">Começar a temporada</button><button data-campacao="voltar">Voltar</button></div>`;
     } else {
         const ds = driverStandings(season), ts = teamStandings(season), R = season.tracks.length;
@@ -754,7 +754,7 @@ function renderCamp() {
     el.querySelectorAll('[data-campacao]').forEach((b) => b.onclick = () => {
         const a = b.dataset.campacao;
         if (a === 'comecar' || a === 'nova') { saveSeason(Object.assign(newSeason(TRACK_IDS, { opponents: settings.campOpponents, laps: settings.campLaps, difficulty: settings.campDifficulty }), { quali: !!settings.campQuali })); campConfirm = false; renderCamp(); }
-        else if (a === 'correr') { const s = loadSeason(); if (s.quali !== false) { startQuali(); return; } if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]); st.qualiOrder = null; startSession('corrida', true); }
+        else if (a === 'correr') { const s = loadSeason(); if (s.quali !== false) { startQuali(true); return; } if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]); st.qualiOrder = null; startSession('corrida', true); }
         else if (a === 'abandonar') { if (campConfirm) { saveSeason(null); campConfirm = false; } else campConfirm = true; renderCamp(); }
         else if (a === 'voltar') { campConfirm = false; if (track.id !== settings.track) { loadTrack(settings.track); } idleCar(); showScreen('menu'); menuInfo(); }
     });
@@ -763,6 +763,9 @@ function driverTeam(r) { return TEAMS_LIST[r.driver.team]; }
 
 function renderPrep() {
     $('prepPista').textContent = track.name;
+    const q = settings.gridMode === 'quali';
+    $('prepGridManual').classList.toggle('escondido', q); $('prepGridQuali').classList.toggle('escondido', !q);
+    document.querySelector('[data-acao="largar"]').textContent = q ? 'Ir para a classificação' : 'Ir para o grid';
     document.querySelectorAll('[data-opcao]').forEach((g) => {
         const key = g.dataset.opcao;
         g.querySelectorAll('button').forEach((b) => {
@@ -789,14 +792,14 @@ document.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('clic
     else if (a === 'corrida') { renderPrep(); showScreen('prep'); }
     else if (a === 'campeonato') { campConfirm = false; renderCamp(); showScreen('camp'); }
     else if (a === 'camp-continuar') { idleCar(); renderCamp(); showScreen('camp'); }
-    else if (a === 'largar' || a === 'correr-de-novo') startSession('corrida');
+    else if (a === 'largar' || a === 'correr-de-novo') { if (settings.gridMode === 'quali') startQuali(false); else { st.qualiOrder = null; startSession('corrida'); } }
     else if (a === 'voltar-menu') showScreen('menu');
     else if (a === 'ajustes') { st.returnTo = st.screen === 'pause' ? 'pause' : 'menu'; renderSettings(); showScreen('ajustes'); }
     else if (a === 'voltar') { saveSettings(settings); if (st.race) Object.assign(st.race.player.car.assists, assistsFromSettings()); world.racingLine.visible = !!settings.line; showScreen(st.returnTo); if (st.returnTo === 'menu') menuInfo(); }
     else if (a === 'continuar') showScreen('play');
     else if (a === 'reiniciar' && st.qsim) { finishQuali(); showScreen('play'); }
     else if (a === 'reiniciar') startSession(st.mode, !!st.champ, !!st.champ);
-    else if (a === 'quali-largar') startSession('corrida', true, true);
+    else if (a === 'quali-largar') startSession('corrida', !!(st.qctx && st.qctx.champ), true);
     else if (a === 'sair') { st.qsim = null; radio.stop(); idleCar(); showScreen('menu'); menuInfo(); }
     else if (a === 'ver-replay') startReplay();
     else if (a === 'garagem') { renderGarage(); showScreen('garagem'); }
@@ -948,31 +951,41 @@ function autoBrake(cmd, e) {
     return cmd;
 }
 
-// ── classificação (campeonato) ──
-function startQuali() {
-    const s = loadSeason();
-    if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]);
+// ── classificação (campeonato ou corrida avulsa) ──
+function startQuali(champ) {
+    let field, difficulty, label;
+    if (champ) {
+        const s = loadSeason();
+        if (track.id !== s.tracks[s.round]) loadTrack(s.tracks[s.round]);
+        field = s.field; difficulty = s.difficulty; label = 'Etapa ' + (s.round + 1) + ' de ' + s.tracks.length + ' · ';
+    } else {
+        // os mesmos adversários que a corrida vai ter
+        const n = Math.max(0, Math.min(19, settings.opponents ?? 11));
+        field = ['VOC', ...DRIVERS.slice().sort((a, b) => b.skill - a.skill).slice(0, n).map((d) => d.short)];
+        difficulty = settings.difficulty; label = 'Corrida · ';
+    }
+    st.qctx = { champ, field, label };
     st.qualiOrder = null;
-    startSession('relogio', true);
-    st.qsim = new QualiSim(track, s.field.slice(1), s.difficulty, st.weather);
+    startSession('relogio', champ);
+    st.qsim = new QualiSim(track, field.filter((x) => x !== 'VOC'), difficulty, st.weather);
     st.qBest = null; st.qLaps = 0; st.qFinishing = false;
     st.eng.c.quali = true;
     st.eng.c.qualiPos = () => {
         const ts = Object.values(st.qsim ? st.qsim.times : {}).filter((x) => x != null);
-        return { pos: 1 + ts.filter((x) => x < st.qBest).length, total: s.field.length };
+        return { pos: 1 + ts.filter((x) => x < st.qBest).length, total: field.length };
     };
     $('hModo').textContent = 'Classificação' + (st.weather === 'chuva' ? ' · chuva' : '');
     toast('Classificação: até 3 voltas lançadas, vale a melhor', 4);
 }
 function finishQuali() { if (st.qsim && !st.qFinishing) { st.qFinishing = true; } }
 function showQualiResults() {
-    const s = st.champ, sim = st.qsim;
-    const rows = s.field.map((sh) => ({ sh, d: driverByShort(sh), t: sh === 'VOC' ? st.qBest : sim.times[sh] }));
+    const q = st.qctx, sim = st.qsim;
+    const rows = q.field.map((sh) => ({ sh, d: driverByShort(sh), t: sh === 'VOC' ? st.qBest : sim.times[sh] }));
     rows.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
     st.qualiOrder = rows.map((r) => r.sh);
     const pos = st.qualiOrder.indexOf('VOC') + 1, best = rows[0].t;
     $('resTitulo').textContent = 'CLASSIFICAÇÃO · ' + (pos === 1 ? 'POLE POSITION!' : pos + 'º NO GRID');
-    $('resSub').textContent = 'Etapa ' + (s.round + 1) + ' de ' + s.tracks.length + ' · ' + track.name + (st.weather === 'chuva' ? ' · chuva' : '');
+    $('resSub').textContent = q.label + track.name + (st.weather === 'chuva' ? ' · chuva' : '');
     $('resTabela').classList.remove('com-pontos');
     $('resTabela').innerHTML = '<div><span>POS</span><span>PILOTO</span><span>EQUIPE</span><span>TEMPO</span><span>DIFERENÇA</span></div>' + rows.map((r, k) =>
         `<div class="${r.sh === 'VOC' ? 'voce' : ''}"><span>${k + 1}º</span><span><i style="background:${teamColor(TEAMS_LIST[r.d.team])}"></i>${r.d.name}</span><span class="cinza">${TEAMS_LIST[r.d.team].name}</span><span>${r.t != null ? fmt(r.t) : 'sem tempo'}</span><span>${k && r.t != null ? fmt(r.t - best, true) : ''}</span></div>`).join('');

@@ -1,4 +1,5 @@
 // Corrida simulada sem gráficos: adversários largam, dão voltas, ultrapassam e terminam
+import { QualiSim } from '../js/qualify.js';
 import { Track } from '../js/track.js';
 import { Race } from '../js/race.js';
 let fails = 0;
@@ -35,6 +36,13 @@ for (const [id, opp, laps] of [['serra-alta', 19, 2], ['porto', 11, 2], ['vale-v
     check(pen <= 5, `pilotagem limpa: ${warns} avisos de limite de pista, ${pen} s de punição no total`);
     check(simSecs / secs > 1.5, `simulação ${(simSecs / secs).toFixed(1)}× mais rápida que o tempo real (sobra tempo para o desenho)`);
     console.log('   chegada: ' + st.slice(0, 6).map((e) => e.pos + 'º ' + e.driver.short + ' ' + fmt(e.finishTime)).join(' · ') + ' … ' + st.length + 'º ' + st[st.length - 1].driver.short);
+}
+// classificação: os adversários fazem voltas lançadas sozinhos (sem o jogador na pista)
+{
+    const q = new QualiSim(new Track('porto'), ['BEL', 'HAR', 'FER'], 'medio', 'seco');
+    let n = 0; while (!q.run(5000) && n < 400) n++;
+    const ts = Object.values(q.times);
+    check(q.done && ts.length === 3 && ts.every((x) => x > 50 && x < 120), `classificação simulada: ${ts.map((x) => x.toFixed(1)).join(', ')} s`);
 }
 console.log(fails ? `\n${fails} TESTE(S) FALHARAM` : '\nTodos os testes passaram.');
 process.exit(fails ? 1 : 0);

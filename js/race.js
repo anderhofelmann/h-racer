@@ -130,8 +130,7 @@ export class Race {
                     for (const e of this.entities) e.reactT = e.ai ? e.ai.reaction : 0;
                 }
             }
-            const p = this.player.car;
-            p.rpm += ((4000 + 8000 * (playerCmd.throttle || 0)) - p.rpm) * Math.min(1, DT * 8);
+            if (this.player) { const p = this.player.car; p.rpm += ((4000 + 8000 * (playerCmd.throttle || 0)) - p.rpm) * Math.min(1, DT * 8); }
             return;
         }
         this.time += DT;
@@ -204,7 +203,7 @@ export class Race {
         for (const e of ents) this.track1(e);
         this.stewards();
         // esforço do motor do jogador: avisos pelo rádio quando passa dos limites
-        { const pc = this.player.car, sv = pc.engStress || 0, ls = this.lastStress || 0;
+        if (this.player) { const pc = this.player.car, sv = pc.engStress || 0, ls = this.lastStress || 0;
           if (sv > 0.45 && ls <= 0.45) this.events.push({ type: 'motor-esforco', level: 1, entity: this.player });
           if (sv > 0.75 && ls <= 0.75) this.events.push({ type: 'motor-esforco', level: 2, entity: this.player });
           if (sv < 0.25 && ls >= 0.25 && this.stressWarned) this.events.push({ type: 'motor-esforco', level: 0, entity: this.player });
