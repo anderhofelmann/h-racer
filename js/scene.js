@@ -12,7 +12,7 @@ function canvasTex(w, h, draw, repeat = true) {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
-    t.anisotropy = 8;
+    t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter;   // filtro forte: texto das barreiras não cintila ao longe
     return t;
 }
 function noise(x, w, h, base, spread, n) {

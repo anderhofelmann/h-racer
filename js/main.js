@@ -179,7 +179,7 @@ function startSession(mode, champ = false, keepWeather = false) {
     const p = st.race.player;
     st.camYaw = p.car.yaw; st.camPos.set(p.car.x, 2, p.car.z);
     rec.reset();
-    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null; st.statSent = false; st.finishedMusic = false;
+    st.resultsT = -1; st.lastLights = 0; st.goT = 0; st.finishing = null; st.statSent = false; st.finishedMusic = false; st.chkRecT = null;
     world.racingLine.visible = !!settings.line;
     showScreen('play');
     $('hModo').textContent = (mode === 'relogio' ? 'Contra o relógio' : mode === 'corrida' ? 'Corrida' : 'Treino livre') + (st.weather === 'chuva' ? ' · chuva' : '');
@@ -1071,6 +1071,8 @@ function replayFrame(dt) {
     camera.updateProjectionMatrix();
     world.sun.position.set(f.x + world.sunOffset.x, fy + world.sunOffset.y, f.z + world.sunOffset.z); world.sun.target.position.set(f.x, fy, f.z);
     st.fx.rainUpdate(dt, camera.position);
+    // fiscal da chegada no replay: verde no começo, quadriculada a partir do mesmo instante da corrida
+    if (st.marshals) st.marshals.update(rp.playing ? dt * rp.speed : 0, null, null, { 0: st.chkRecT != null && rp.t >= st.chkRecT ? 'quadriculada' : rp.t < 6 ? 'verde' : null });
     if (!rp.drag) $('rpLinha').value = String(Math.round(rp.t / Math.max(0.01, rec.duration) * 1000));
     setText($('rpTempo'), fmt(rp.t).replace(/,\d+$/, '') + ' / ' + fmt(rec.duration).replace(/,\d+$/, ''));
     sound.update({ rpm: f.rpm, speed: f.kmh / 3.6, kmh: f.kmh, gear: 5, tires: [], drs: false }, rp.playing ? 0.3 : 0, !rp.playing);
@@ -1294,6 +1296,7 @@ function frame(now) {
     if (st.marshals) {
         const racing = st.race && (st.screen === 'play' || st.screen === 'pause');
         st.marshals.update(dt, racing ? st.race : null, st.rescue);
+        if (racing && st.rec && st.chkRecT == null && st.marshals.posts[0].cur === 'quadriculada') st.chkRecT = st.rec.duration;   // para o replay
         const f = racing ? st.marshals.flagFor(st.race) : null, hb = $('hBandeira');
         if (f !== st.flagShown) { st.flagShown = f; hb.className = 'bandeira' + (f ? ' b-' + f : ' escondido'); hb.textContent = f ? FLAG_NAMES[f] : ''; }
     }

@@ -144,7 +144,7 @@ Na **Corrida**, a preparação tem a escolha **Largada**: **classificação na p
 
 ### Fiscais de bandeira e outdoors
 
-Postos de fiscais ao longo da pista (a cada ~320 m, atrás do muro, do lado de fora da curva) e um na linha de chegada agitam as bandeiras conforme a corrida: **verde** na largada e quando o trecho é liberado, **amarela** antes de um carro rodado, quebrado ou acidentado, **branca** com o resgate na pista, **azul** quando o líder vai colocar uma volta em você, **preta** se você for desclassificado e **quadriculada** na chegada. A bandeira do próximo posto aparece também no alto da tela.
+Postos de fiscais ao longo da pista (a cada ~320 m, atrás do muro, do lado de fora da curva) e um na linha de chegada seguram a bandeira abaixada e a agitam conforme a corrida (também no replay, para a quadriculada): **verde** na largada e quando o trecho é liberado, **amarela** antes de um carro rodado, quebrado ou acidentado, **branca** com o resgate na pista, **azul** quando o líder vai colocar uma volta em você, **preta** se você for desclassificado e **quadriculada** na chegada: o fiscal da linha fica numa plataforma colada na pista, do lado dos boxes, com uma bandeira de 3 × 2 m, e começa a agitar quando o líder está a 400 m da linha na última volta. A bandeira do próximo posto aparece também no alto da tela.
 
 Outdoors grandes, iluminados e virados para quem vem pilotando ficam antes das freadas, nas saídas de curva e ao longo das retas, com Casas Curitiba e Brise Esquadrias (com os logos), Andersoft, o H-Racer e os patrocinadores das equipes.
 

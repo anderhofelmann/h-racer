@@ -20,44 +20,62 @@ export class Marshals {
         const ck = checkerTex();
         const make = (s, side, isLine) => {
             const i = ((Math.round(s / STEP) % N) + N) % N;
-            const lat = side * (track.barrierAt(i, side) + (isLine ? 1.2 : 1.6));
+            // na linha de chegada o fiscal fica colado na pista, numa plataforma alta; nos outros postos, atrás do muro
+            const lat = isLine ? side * (track.width / 2 + 2.2) : side * (track.barrierAt(i, side) + 1.6);
             const g = new THREE.Group();
             if (!isLine) {
                 const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 1.6), cabinM); cab.position.set(side * 1.3, 1.1, 0); g.add(cab);
                 const roof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 1.9), roofM); roof.position.set(side * 1.3, 2.3, 0); g.add(roof);
             }
             // fiscal de macacão laranja
-            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.2, 8), suitM); body.position.y = 0.9 + (isLine ? 1.2 : 0); g.add(body);
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), headM); head.position.y = 1.65 + (isLine ? 1.2 : 0); g.add(head);
-            if (isLine) { const plat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), cabinM); plat.position.y = 0.6; g.add(plat); }
+            const up = isLine ? 2.4 : 0;   // altura da plataforma da chegada
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.2, 8), suitM); body.position.y = 0.9 + up; g.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), headM); head.position.y = 1.65 + up; g.add(head);
+            if (isLine) {
+                const plat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 2.2), cabinM); plat.position.y = up; g.add(plat);
+                for (const [px, pz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, up, 6), poleM); leg.position.set(px, up / 2, pz); g.add(leg); }
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.08), roofM); rail.position.set(0, up + 1.0, -1.05); g.add(rail);
+            }
             // braço com a bandeira: gira no ombro para agitar
-            const arm = new THREE.Group(); arm.position.set(0, 1.4 + (isLine ? 1.2 : 0), 0); g.add(arm);
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 6), poleM); pole.position.y = 0.7; arm.add(pole);
-            const flagM = new THREE.MeshStandardMaterial({ color: 0xffd21f, side: THREE.DoubleSide, roughness: 0.8 });
-            const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.62, 6, 1), flagM); flag.position.set(0.47, 1.15, 0); arm.add(flag);
-            arm.visible = false;
+            const arm = new THREE.Group(); arm.position.set(0, 1.4 + up, 0); g.add(arm);
+            // bandeira: grande na chegada (3 × 2 m), normal nos postos
+            const fw = isLine ? 3.0 : 0.9, fh = isLine ? 2.0 : 0.62, pl = isLine ? 3.0 : 1.4;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(isLine ? 0.04 : 0.025, isLine ? 0.04 : 0.025, pl, 6), poleM); pole.position.y = pl / 2; arm.add(pole);
+            const flagM = new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide });   // sem sombra escura: bandeira sempre bem visível
+            const flag = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh, 10, 2), flagM); flag.position.set(fw / 2 + 0.03, pl - fh / 2, 0); arm.add(flag);
+            arm.rotation.z = 2.75;   // parado: bandeira abaixada, segura na mão
             g.position.set(track.x[i] + track.leftX(i) * lat, track.heightAt(i, lat), track.z[i] + track.leftZ(i) * lat);
             g.rotation.y = track.heading[i] + Math.PI;   // de frente para quem vem
             g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
             scene.add(g);
             this.posts.push({ s: i * STEP, i, g, arm, flag, flagM, ck, cur: null, isLine, phase: Math.random() * 6 });
+            this.idleLook(this.posts[this.posts.length - 1]);
         };
         // posto na linha de chegada (bandeira quadriculada e verde da largada), do lado oposto aos boxes
-        make(4, -track.pitSide, true);
+        make(0, track.pitSide, true);   // como nas corridas de verdade: do lado dos boxes, bem na linha
         // postos a cada ~320 m, do lado de fora da curva que vem
         for (let s = 160; s < L - 120; s += 320) { const i = Math.round(s / STEP) % N; const side = track.curv[(i + 50) % N] > 0 ? -1 : 1; make(s, side, false); }
+    }
+    // bandeira abaixada, enrolada, na cor que o posto mais usa (linha: quadriculada; outros: amarela)
+    idleLook(p) {
+        if (p.isLine) { p.flagM.map = p.ck; p.flagM.color.setHex(0xffffff); } else { p.flagM.map = null; p.flagM.color.setHex(COLORS.amarela); }
+        p.flagM.needsUpdate = true; p.flag.scale.set(0.45, 0.5, 1); p.arm.rotation.z = 2.75; p.flag.rotation.y = 0;
+        const pos = p.flag.geometry.attributes.position; for (let v = 0; v < pos.count; v++) pos.setZ(v, 0); pos.needsUpdate = true;
     }
     // distância de a até b no sentido da corrida
     ahead(a, b) { const L = this.track.length; return ((b - a) % L + L) % L; }
     // qual bandeira cada posto mostra agora
-    update(dt, race, rescue) {
+    update(dt, race, rescue, forced) {
         this.t += dt;
         const L = this.track.length, want = new Map(), set = (p, f) => { const pri = ['verde', 'azul', 'amarela', 'branca', 'preta', 'quadriculada']; if (!want.has(p) || pri.indexOf(f) > pri.indexOf(want.get(p))) want.set(p, f); };
         const line = this.posts[0];
         if (race && race.mode === 'corrida') {
             const pl = race.player;
             if (race.phase === 'running' && race.time < 6) set(line, 'verde');
-            if (race.checkered) set(line, 'quadriculada');
+            // quadriculada: já com o líder chegando na última volta (o vencedor vê a bandeira), e depois para todos
+            const leader = race.entities.reduce((b, e) => (!e.out && (!b || e.progress > b.progress) ? e : b), null);
+            const lastLap = leader && race.opts && leader.lap === race.opts.laps && L - leader.s < 400;
+            if (race.checkered || lastLap) set(line, 'quadriculada');
             // amarela: nos postos até 450 m antes do acidente/carro parado e no próprio trecho
             const yellowAt = [];
             if (race.yellow && race.time < race.yellow.until) yellowAt.push(race.yellow.s);
@@ -77,15 +95,30 @@ export class Marshals {
             }
             if (pl && pl.out === 'desclassificado') { let best = null, bd = 1e9; for (const p of this.posts) { const d = this.ahead(pl.s, p.s); if (d < bd) { bd = d; best = p; } } if (best) set(best, 'preta'); }
         }
+        if (forced) for (const [k, f] of Object.entries(forced)) if (this.posts[k]) want.set(this.posts[k], f);   // replay
         for (const p of this.posts) {
             const f = want.get(p) || null;
             if (f !== p.cur) {
-                p.cur = f; p.arm.visible = !!f;
-                if (f === 'quadriculada') { p.flagM.map = p.ck; p.flagM.color.setHex(0xffffff); }
-                else if (f) { p.flagM.map = null; p.flagM.color.setHex(COLORS[f]); }
-                p.flagM.needsUpdate = true;
+                p.cur = f;
+                if (!f) this.idleLook(p);
+                else {
+                    p.flag.scale.set(1, 1, 1);
+                    if (f === 'quadriculada') { p.flagM.map = p.ck; p.flagM.color.setHex(0xffffff); }
+                    else { p.flagM.map = null; p.flagM.color.setHex(COLORS[f]); }
+                    p.flagM.needsUpdate = true;
+                }
             }
-            if (f) { p.phase += dt * (f === 'quadriculada' || f === 'amarela' ? 9 : 6); p.arm.rotation.z = -0.3 + Math.sin(p.phase) * 0.75; p.flag.rotation.y = Math.sin(p.phase * 1.7) * 0.4; }
+            if (f) {
+                p.phase += dt * (f === 'quadriculada' || f === 'amarela' ? 9 : 6);
+                // agita de um lado para o outro por cima da pista; a quadriculada com movimento bem amplo
+                const amp = p.isLine ? 1.05 : 0.75;
+                p.arm.rotation.z = (p.isLine ? -0.1 : -0.3) + Math.sin(p.phase) * amp;
+                p.flag.rotation.y = Math.sin(p.phase * 1.7) * 0.4;
+                // o tecido ondula
+                const pos = p.flag.geometry.attributes.position, w = p.flag.geometry.parameters.width;
+                for (let v = 0; v < pos.count; v++) { const x = pos.getX(v); pos.setZ(v, Math.sin(x / w * 6 + p.phase * 2.2) * 0.12 * (x / w + 0.5)); }
+                pos.needsUpdate = true;
+            }
         }
         return want;
     }
