@@ -219,7 +219,7 @@ export class Engineer {
                 this.say(txt, { prio: 3 });
             } break;
             case 'quebra': if (!me) this.say(`${ev.entity.driver.name} está com problema de ${ev.reason}, perdendo muito ritmo.${ev.entity.pos > p.pos ? '' : ' Pode ser a nossa chance de ganhar posição.'}`, { key: 'quebra', cooldown: 8, prio: 2 }); break;
-            case 'abandono': if (!me) this.say(`${ev.entity.driver.name} abandonou: ${ev.reason}. Encostou fora da pista, cuidado ao passar.`, { key: 'abandono', cooldown: 8, prio: 2 }); break;
+            case 'abandono': if (!me) { const onTrack = Math.abs(ev.entity.lat) < this.c.track.width / 2 + 1.5; this.say(`${ev.entity.driver.name} abandonou: ${ev.reason}.${onTrack ? ' O carro ficou parado na pista, atenção!' : ' Encostou fora da pista, cuidado ao passar.'}`, { key: 'abandono', cooldown: 8, prio: 2 }); } break;
             case 'rodada': if (!me) { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; if (ds < 700) this.say(`${ev.entity.driver.name} rodou logo à frente, atenção!`, { key: 'rodada', cooldown: 6, prio: 3 }); } break;
             case 'motor-esforco': if (me) {
                 const manual = !race.player.car.assists.autoGear, oval = this.c.track && this.c.track.oval;

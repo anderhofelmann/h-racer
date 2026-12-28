@@ -135,6 +135,18 @@ export class Race {
         }
         this.time += DT;
         const ents = this.entities;
+        // trechos de perigo (para os adversários aliviarem): acidente, carro parado, lento ou atravessado na pista
+        if (this.mode === 'corrida' && (this.stepN = (this.stepN || 0) + 1) % 24 === 0) {
+            const half = tr.width / 2, list = [];
+            if (this.yellow && this.time < this.yellow.until) list.push({ s: this.yellow.s, e: this.yellow.entity });
+            for (const x of ents) {
+                if (x.finished || x.pit || x.lap < 1 || this.time < 8) continue;
+                let dy = x.car.yaw - tr.heading[x.idx]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+                const onTrack = Math.abs(x.lat) < half + 1.5, sideways = Math.abs(dy) > 0.6 && Math.abs(dy) < Math.PI - 0.6;
+                if (onTrack && (x.failing || (x.out && this.time - x.outT < 26) || x.car.speed < 12 || (sideways && x.car.speed < 40))) list.push({ s: x.s, e: x });
+            }
+            this.hazardS = list;
+        }
         // ordem atual (para vácuo e asa móvel)
         for (const e of ents) {
             // boxes: pedido feito e chegou à entrada → o carro anda sozinho pela faixa
@@ -167,10 +179,14 @@ export class Race {
             }
             if (e.finished && !e.isPlayer) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.5) }; // volta de desaceleração
             if (!e.isPlayer && this.mode === 'corrida' && this.phase === 'running' && !e.finished) cmd = this.aiTrouble(e, cmd);
-            // bandeira amarela: os adversários tiram o pé perto do acidente
-            if (this.yellow && this.time < this.yellow.until && (!e.isPlayer || this.opts.autopilot)) {
-                let ds = this.yellow.s - e.s; if (ds < -L / 2) ds += L; else if (ds > L / 2) ds -= L;
-                if (ds > -40 && ds < 260) cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.45), drs: false };
+            // bandeira amarela: os adversários tiram o pé perto do acidente ou de qualquer carro parado/atravessado
+            if (!e.isPlayer || this.opts.autopilot) {
+                const spots = this.hazardS || [];
+                for (const hs of spots) {
+                    if (hs.e === e) continue;
+                    let ds = hs.s - e.s; if (ds < -L / 2) ds += L; else if (ds > L / 2) ds -= L;
+                    if (ds > -40 && ds < 260) { cmd = { ...cmd, throttle: Math.min(cmd.throttle || 0, 0.45), drs: false }; break; }
+                }
             }
             // vácuo e asa móvel: carro logo à frente
             let draft = 0, gapT = 99;

@@ -39,7 +39,7 @@ export class Marshals {
             // braço com a bandeira: gira no ombro para agitar
             const arm = new THREE.Group(); arm.position.set(0, 1.4 + up, 0); g.add(arm);
             // bandeira: grande na chegada (3 × 2 m), normal nos postos
-            const fw = isLine ? 3.0 : 0.9, fh = isLine ? 2.0 : 0.62, pl = isLine ? 3.0 : 1.4;
+            const fw = isLine ? 3.0 : 1.5, fh = isLine ? 2.0 : 1.0, pl = isLine ? 3.0 : 1.9;
             const pole = new THREE.Mesh(new THREE.CylinderGeometry(isLine ? 0.04 : 0.025, isLine ? 0.04 : 0.025, pl, 6), poleM); pole.position.y = pl / 2; arm.add(pole);
             const flagM = new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide });   // sem sombra escura: bandeira sempre bem visível
             const flag = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh, 10, 2), flagM); flag.position.set(fw / 2 + 0.03, pl - fh / 2, 0); arm.add(flag);
@@ -62,6 +62,33 @@ export class Marshals {
         p.flagM.needsUpdate = true; p.flag.scale.set(0.45, 0.5, 1); p.arm.rotation.z = 2.75; p.flag.rotation.y = 0;
         const pos = p.flag.geometry.attributes.position; for (let v = 0; v < pos.count; v++) pos.setZ(v, 0); pos.needsUpdate = true;
     }
+    // carros que são perigo na pista: parados, muito lentos, atravessados, quebrados ou acidentados (até o resgate tirar)
+    hazards(race) {
+        const tr = this.track, half = tr.width / 2, out = [];
+        if (!race || race.phase !== 'running') return out;
+        for (const e of race.entities) {
+            if (e.finished || e.pit) continue;
+            const c = e.car, onTrack = Math.abs(e.lat) < half + 1.5;
+            let dy = c.yaw - tr.heading[e.idx]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+            const sideways = Math.abs(dy) > 0.6 && Math.abs(dy) < Math.PI - 0.6;
+            let why = null;
+            if (e.out) { if (race.time - e.outT < (e.out === 'acidente' ? 26 : onTrack ? 30 : 12)) why = e.out === 'acidente' ? 'acidente' : 'parado'; }
+            else if (e.failing) why = 'lento';
+            else if (e.lap >= 1 && race.time > 8 && (c.speed < 12 || (sideways && c.speed < 40))) why = sideways ? 'atravessado' : 'parado';
+            else if (e.mistakeT != null && race.time - e.mistakeT < 4) why = 'rodou';
+            // onde está: lado da pista e por onde passar
+            const where = Math.abs(e.lat) < 1.5 ? 'meio' : e.lat > 0 ? 'esquerda' : 'direita';
+            if (why) out.push({ e, why, onTrack, where, pass: where === 'esquerda' ? 'direita' : where === 'direita' ? 'esquerda' : (e.lat > 0 ? 'direita' : 'esquerda') });
+        }
+        return out;
+    }
+    // perigo mais próximo à frente do jogador (até 600 m)
+    hazardAhead(race) {
+        const pl = race && race.player; if (!pl || pl.out || pl.finished) return null;
+        let best = null, bd = 600;
+        for (const h of this.hazards(race)) { if (h.e === pl) continue; const d = this.ahead(pl.s, h.e.s); if (d < bd) { bd = d; best = { ...h, dist: d }; } }
+        return best;
+    }
     // distância de a até b no sentido da corrida
     ahead(a, b) { const L = this.track.length; return ((b - a) % L + L) % L; }
     // qual bandeira cada posto mostra agora
@@ -77,9 +104,8 @@ export class Marshals {
             const lastLap = leader && race.opts && leader.lap === race.opts.laps && L - leader.s < 400;
             if (race.checkered || lastLap) set(line, 'quadriculada');
             // amarela: nos postos até 450 m antes do acidente/carro parado e no próprio trecho
-            const yellowAt = [];
+            const yellowAt = this.hazards(race).map((h) => h.e.s);
             if (race.yellow && race.time < race.yellow.until) yellowAt.push(race.yellow.s);
-            for (const e of race.entities) if ((e.out && race.time - e.outT < 40) || e.failing || (e.mistakeT != null && race.time - e.mistakeT < 5)) yellowAt.push(e.s);
             for (const ys of yellowAt) for (const p of this.posts) { const d = this.ahead(p.s, ys); if (d < 450 || d > L - 60) set(p, 'amarela'); }
             // verde por alguns segundos onde a amarela acabou de sair
             for (const p of this.posts) if (p.cur === 'amarela' && !want.has(p)) { p.greenUntil = this.t + 5; }

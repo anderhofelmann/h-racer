@@ -1297,8 +1297,20 @@ function frame(now) {
         const racing = st.race && (st.screen === 'play' || st.screen === 'pause');
         st.marshals.update(dt, racing ? st.race : null, st.rescue);
         if (racing && st.rec && st.chkRecT == null && st.marshals.posts[0].cur === 'quadriculada') st.chkRecT = st.rec.duration;   // para o replay
-        const f = racing ? st.marshals.flagFor(st.race) : null, hb = $('hBandeira');
-        if (f !== st.flagShown) { st.flagShown = f; hb.className = 'bandeira' + (f ? ' b-' + f : ' escondido'); hb.textContent = f ? FLAG_NAMES[f] : ''; }
+        // perigo à frente (carro parado/atravessado/acidentado): aviso com o lado, e o rádio chama uma vez por carro
+        const hz = racing && st.race.mode === 'corrida' ? st.marshals.hazardAhead(st.race) : null;
+        let f = racing ? st.marshals.flagFor(st.race) : null, label = f ? FLAG_NAMES[f] : '';
+        if (hz && (!f || f === 'verde' || f === 'amarela' || f === 'azul')) {
+            f = 'amarela';
+            const what = { acidente: 'acidente', parado: 'carro parado', atravessado: 'carro atravessado', lento: 'carro lento', rodou: 'carro rodou' }[hz.why];
+            const lugar = hz.where === 'meio' ? 'no meio da pista' : hz.onTrack ? 'à ' + hz.where + ' da pista' : 'fora da pista, à ' + hz.where;
+            label = 'BANDEIRA AMARELA · ' + what + ' ' + lugar + ' a ' + Math.round(hz.dist / 10) * 10 + ' m' + (hz.onTrack ? ' · passe pela ' + hz.pass : '');
+            if (st.warnedHazard !== hz.e && st.screen === 'play') {
+                st.warnedHazard = hz.e;
+                radio.say(`Amarela! ${hz.e.driver.name}, ${what} ${lugar}, ${hz.dist < 250 ? 'logo à frente' : 'mais à frente'}.${hz.onTrack ? ` Tire o pé e passe pela ${hz.pass}.` : ' Tire o pé no trecho.'}`, { key: 'perigo', cooldown: 4, prio: 3 });
+            }
+        } else if (!hz) st.warnedHazard = null;
+        if (f !== st.flagShown || label !== st.flagLabel) { st.flagShown = f; st.flagLabel = label; const hb = $('hBandeira'); hb.className = 'bandeira' + (f ? ' b-' + f : ' escondido'); hb.textContent = label; }
     }
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
