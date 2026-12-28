@@ -369,7 +369,7 @@ export class Race {
             if ((intentional && (other.out === 'acidente' || guilty.intentional)) || guilty.faults >= 4) verdict = 'dsq';
             else if (intentional) { verdict = 'tempo'; secs = 10; guilty.intentional = true; }
             else { verdict = 'tempo'; secs = damaged ? 10 : 5; }
-            if (verdict === 'tempo') guilty.penalty += secs;
+            if (verdict === 'tempo') { guilty.penalty += secs; guilty.stewardSecs = (guilty.stewardSecs || 0) + secs; }
             else this.disqualify(guilty);
             this.events.push({ type: 'decisao', entity: guilty, other, verdict, secs, intentional, repeated: guilty.faults >= 4 });
         }
