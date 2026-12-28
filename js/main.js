@@ -405,13 +405,18 @@ function updateHud() {
     hudMap.car.setAttribute('cx', mx.toFixed(1)); hudMap.car.setAttribute('cy', mz.toFixed(1));
     hudMap.ghost.style.display = ghostModel.root.visible ? '' : 'none';
     if (ghostModel.root.visible) { const [gx, gz] = hudMap.P(ghostModel.root.position.x, ghostModel.root.position.z); hudMap.ghost.setAttribute('cx', gx.toFixed(1)); hudMap.ghost.setAttribute('cy', gz.toFixed(1)); }
-    // posição bem grande no alto da tela (corrida)
-    if (isRace) {
+    // posição e volta bem grandes no alto da tela (corrida); na classificação, só a volta
+    if (isRace || st.qsim) {
         const pb = $('hPos');
-        const show = race.phase === 'running' && !p.finished;
+        const show = isRace ? race.phase === 'running' && !p.finished : true;
         pb.classList.toggle('escondido', !show);
-        if (show) {
-            setHtml(pb, `<b>P${p.pos}</b><span>/${race.entities.length}</span>`);
+        const total = isRace ? race.opts.laps : 3, lapN = isRace ? Math.max(1, Math.min(p.lap, total)) : st.qLaps + 1;
+        const last = isRace && lapN === total;
+        const lapHtml = !isRace && p.lap < 1 ? '<em class="vt">VOLTA DE SAÍDA</em>'
+            : `<em class="vt${last ? ' ultima' : ''}">${last ? 'ÚLTIMA VOLTA' : 'VOLTA'}</em><b class="vn${last ? ' ultima' : ''}">${Math.min(lapN, total)}</b><span>/${total}</span>`;
+        if (show && !isRace) setHtml(pb, lapHtml);
+        if (show && isRace) {
+            setHtml(pb, `<b>P${p.pos}</b><span>/${race.entities.length}</span><i class="sep"></i>${lapHtml}`);
             if (st.lastBigPos != null && p.pos !== st.lastBigPos) { pb.classList.remove('ganhou', 'perdeu'); void pb.offsetWidth; pb.classList.add(p.pos < st.lastBigPos ? 'ganhou' : 'perdeu'); }
             st.lastBigPos = p.pos;
         }
