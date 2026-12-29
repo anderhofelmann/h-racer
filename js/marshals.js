@@ -149,15 +149,19 @@ export class Marshals {
         // fila de fiscais com amarela antes de cada carro parado/batido na pista (até 2 perigos ao mesmo tempo)
         {
             const tr = this.track, N = tr.n, spots = [];
-            const hz = race ? this.hazards(race).filter((h) => h.onTrack) : [];
+            // na pista: 4 fiscais desde 5 s antes (o mais próximo com duas bandeiras); fora da pista, perto dela:
+            // 2 fiscais com uma bandeira desde 3 s antes; longe da pista: só a bandeira do posto
+            const near = (h) => h.onTrack || Math.abs(h.e.lat) < tr.width / 2 + 9;
+            const hz = race ? this.hazards(race).filter(near) : [];
             const ahead = this.hazardAhead(race);
-            if (ahead && ahead.onTrack) hz.sort((a, b) => (a.e === ahead.e ? -1 : b.e === ahead.e ? 1 : 0));
+            if (ahead) hz.sort((a, b) => (a.e === ahead.e ? -1 : b.e === ahead.e ? 1 : 0));
             for (const h of hz.slice(0, 2)) {
-                // anda para trás pela pista até somar 5,5 s na velocidade de referência; um fiscal a cada ~1 s
-                let i = ((Math.round(h.e.s / STEP) % N) + N) % N, t = 0, nextT = 0.15, k = 0;
-                const side = h.where === 'direita' ? -1 : 1;
-                while (t < 5.6 && k < 7) {
-                    if (t >= nextT) { spots.push({ i, side, double: k < 2 }); k++; nextT += 0.95; }
+                const at = h.onTrack ? [0.4, 1.9, 3.4, 5.0] : [0.9, 2.8];
+                let i = ((Math.round(h.e.s / STEP) % N) + N) % N, t = 0, k = 0;
+                const side = h.where === 'direita' ? -1 : h.where === 'esquerda' ? 1 : (h.e.lat >= 0 ? 1 : -1);
+                // anda para trás pela pista somando o tempo de trajeto na velocidade de referência
+                while (k < at.length && t < 6) {
+                    if (t >= at[k]) { spots.push({ i, side, double: h.onTrack && k === 0 }); k++; }
                     i = (i - 1 + N) % N; t += STEP / Math.max(20, tr.refSpeed[i]);
                 }
             }
