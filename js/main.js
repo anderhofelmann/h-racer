@@ -1313,7 +1313,7 @@ function frame(now) {
         st.marshals.update(dt, racing ? st.race : null, st.rescue);
         if (racing && st.rec && st.chkRecT == null && st.marshals.posts[0].cur === 'quadriculada') st.chkRecT = st.rec.duration;   // para o replay
         // perigo à frente (carro parado/atravessado/acidentado): aviso com o lado, e o rádio chama uma vez por carro
-        const hz = racing && st.race.mode === 'corrida' ? st.marshals.hazardAhead(st.race) : null;
+        const hz = racing ? st.marshals.hazardAhead(st.race) : null;
         let f = racing ? st.marshals.flagFor(st.race) : null, label = f ? FLAG_NAMES[f] : '';
         if (hz && (!f || f === 'verde' || f === 'amarela' || f === 'azul')) {
             f = 'amarela';

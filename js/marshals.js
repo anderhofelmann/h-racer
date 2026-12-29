@@ -59,8 +59,9 @@ export class Marshals {
             this.posts.push({ s: i * STEP, i, g, arm, flag, flagM, ck, led, cur: null, isLine, phase: Math.random() * 6 });
             this.idleLook(this.posts[this.posts.length - 1]);
         };
-        // fiscal extra perto de um acidente/carro parado: na beira da pista, uns 100 m antes, com duas bandeiras amarelas
-        {
+        // fiscais extras para carro parado/batido na pista: uma fila na beira da pista a partir de 5 s antes do local
+        this.pool = [];
+        for (let k = 0; k < 14; k++) {
             const g = new THREE.Group();
             const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.2, 8), suitM); body.position.y = 0.9; g.add(body);
             const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), headM); head.position.y = 1.65; g.add(head);
@@ -68,11 +69,11 @@ export class Marshals {
             const arms = [1, -1].map((sx) => {
                 const arm = new THREE.Group(); arm.position.set(sx * 0.25, 1.4, 0); g.add(arm);
                 const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 6), poleM); pole.position.y = 1.0; arm.add(pole);
-                const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2, 8, 2), fm); flag.position.set(sx * 0.93, 1.4, 0); arm.add(flag);
+                const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.5, 8, 2), fm); flag.position.set(sx * 1.13, 1.3, 0); arm.add(flag);
                 return { arm, flag, sx };
             });
             g.visible = false; g.traverse((m) => { if (m.isMesh) m.castShadow = true; }); scene.add(g);
-            this.local = { g, arms, phase: 0, target: null };
+            this.pool.push({ g, arms, phase: Math.random() * 6 });
         }
         // posto na linha de chegada (bandeira quadriculada e verde da largada), do lado oposto aos boxes
         make(0, track.pitSide, true);   // como nas corridas de verdade: do lado dos boxes, bem na linha
@@ -119,12 +120,12 @@ export class Marshals {
         this.t += dt;
         const L = this.track.length, want = new Map(), set = (p, f) => { const pri = ['verde', 'azul', 'amarela', 'branca', 'preta', 'quadriculada']; if (!want.has(p) || pri.indexOf(f) > pri.indexOf(want.get(p))) want.set(p, f); };
         const line = this.posts[0];
-        if (race && race.mode === 'corrida') {
+        if (race) {
             const pl = race.player;
-            if (race.phase === 'running' && race.time < 6) set(line, 'verde');
+            if (race.mode === 'corrida' && race.phase === 'running' && race.time < 6) set(line, 'verde');
             // quadriculada: já com o líder chegando na última volta (o vencedor vê a bandeira), e depois para todos
             const leader = race.entities.reduce((b, e) => (!e.out && (!b || e.progress > b.progress) ? e : b), null);
-            const lastLap = leader && race.opts && leader.lap === race.opts.laps && L - leader.s < 400;
+            const lastLap = race.mode === 'corrida' && leader && race.opts && leader.lap === race.opts.laps && L - leader.s < 400;
             if (race.checkered || lastLap) set(line, 'quadriculada');
             // amarela: nos postos até 450 m antes do acidente/carro parado e no próprio trecho
             const yellowAt = this.hazards(race).map((h) => h.e.s);
@@ -145,21 +146,38 @@ export class Marshals {
             if (pl && pl.out === 'desclassificado') { let best = null, bd = 1e9; for (const p of this.posts) { const d = this.ahead(pl.s, p.s); if (d < bd) { bd = d; best = p; } } if (best) set(best, 'preta'); }
         }
         if (forced) for (const [k, f] of Object.entries(forced)) if (this.posts[k]) want.set(this.posts[k], f);   // replay
-        // fiscal extra: perto do perigo mais à frente do jogador (ou do primeiro perigo da pista)
-        const lo = this.local, hz = race && race.mode === 'corrida' ? (this.hazardAhead(race) || this.hazards(race).find((h) => h.onTrack)) : null;
-        if (hz && hz.onTrack) {
-            const tr = this.track, N = tr.n, i = ((Math.round((hz.e.s - 100) / STEP) % N) + N) % N, side = hz.where === 'direita' ? -1 : 1;
-            const lat = side * (tr.width / 2 + 2.4);
-            lo.g.position.set(tr.x[i] + tr.leftX(i) * lat, tr.heightAt(i, lat), tr.z[i] + tr.leftZ(i) * lat);
-            lo.g.rotation.y = tr.heading[i] + Math.PI; lo.g.visible = true;
-            lo.phase += dt * 10;
-            lo.arms.forEach(({ arm, flag, sx }, k) => {
-                arm.rotation.z = sx * (0.5 + Math.sin(lo.phase + k * Math.PI) * 0.7);
-                const pos = flag.geometry.attributes.position, w = 1.8;
-                for (let v = 0; v < pos.count; v++) { const x = pos.getX(v) * sx; pos.setZ(v, Math.sin(x / w * 6 + lo.phase * 2) * 0.12 * (x / w + 0.5)); }
-                pos.needsUpdate = true;
+        // fila de fiscais com amarela antes de cada carro parado/batido na pista (até 2 perigos ao mesmo tempo)
+        {
+            const tr = this.track, N = tr.n, spots = [];
+            const hz = race ? this.hazards(race).filter((h) => h.onTrack) : [];
+            const ahead = this.hazardAhead(race);
+            if (ahead && ahead.onTrack) hz.sort((a, b) => (a.e === ahead.e ? -1 : b.e === ahead.e ? 1 : 0));
+            for (const h of hz.slice(0, 2)) {
+                // anda para trás pela pista até somar 5,5 s na velocidade de referência; um fiscal a cada ~1 s
+                let i = ((Math.round(h.e.s / STEP) % N) + N) % N, t = 0, nextT = 0.15, k = 0;
+                const side = h.where === 'direita' ? -1 : 1;
+                while (t < 5.6 && k < 7) {
+                    if (t >= nextT) { spots.push({ i, side, double: k < 2 }); k++; nextT += 0.95; }
+                    i = (i - 1 + N) % N; t += STEP / Math.max(20, tr.refSpeed[i]);
+                }
+            }
+            this.pool.forEach((m, k) => {
+                const sp = spots[k];
+                m.g.visible = !!sp;
+                if (!sp) return;
+                const lat = sp.side * Math.min(tr.width / 2 + 2.4, tr.barrierAt(sp.i, sp.side) - 0.6);
+                m.g.position.set(tr.x[sp.i] + tr.leftX(sp.i) * lat, tr.heightAt(sp.i, lat), tr.z[sp.i] + tr.leftZ(sp.i) * lat);
+                m.g.rotation.y = tr.heading[sp.i] + Math.PI;
+                m.phase += dt * 10;
+                m.arms.forEach(({ arm, flag, sx }, a) => {
+                    arm.visible = a === 0 || sp.double;   // dupla amarela perto do local
+                    arm.rotation.z = sx * (0.5 + Math.sin(m.phase + a * Math.PI) * 0.75);
+                    const pos = flag.geometry.attributes.position, w = 2.2;
+                    for (let v = 0; v < pos.count; v++) { const x = pos.getX(v) * sx; pos.setZ(v, Math.sin(x / w * 6 + m.phase * 2) * 0.12 * (x / w + 0.5)); }
+                    pos.needsUpdate = true;
+                });
             });
-        } else lo.g.visible = false;
+        }
         for (const p of this.posts) {
             const f = want.get(p) || null;
             if (f !== p.cur) {
