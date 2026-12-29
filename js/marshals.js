@@ -44,13 +44,36 @@ export class Marshals {
             const flagM = new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide });   // sem sombra escura: bandeira sempre bem visível
             const flag = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh, 10, 2), flagM); flag.position.set(fw / 2 + 0.03, pl - fh / 2, 0); arm.add(flag);
             arm.rotation.z = 2.75;   // parado: bandeira abaixada, segura na mão
+            // painel luminoso (LED) no alto de um poste, acima do muro: pisca a cor da bandeira, bem visível de longe
+            let led = null;
+            if (!isLine) {
+                const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.2, 8), poleM); mast.position.set(-side * 0.9, 2.1, 0); g.add(mast);
+                const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 0.25), poleM); box.position.set(-side * 0.9, 4.6, 0); g.add(box);
+                led = new THREE.MeshBasicMaterial({ color: 0x15181d });
+                const face = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.28), led); face.position.set(-side * 0.9, 4.6, 0.14); g.add(face);
+            }
             g.position.set(track.x[i] + track.leftX(i) * lat, track.heightAt(i, lat), track.z[i] + track.leftZ(i) * lat);
             g.rotation.y = track.heading[i] + Math.PI;   // de frente para quem vem
             g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
             scene.add(g);
-            this.posts.push({ s: i * STEP, i, g, arm, flag, flagM, ck, cur: null, isLine, phase: Math.random() * 6 });
+            this.posts.push({ s: i * STEP, i, g, arm, flag, flagM, ck, led, cur: null, isLine, phase: Math.random() * 6 });
             this.idleLook(this.posts[this.posts.length - 1]);
         };
+        // fiscal extra perto de um acidente/carro parado: na beira da pista, uns 100 m antes, com duas bandeiras amarelas
+        {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.2, 8), suitM); body.position.y = 0.9; g.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), headM); head.position.y = 1.65; g.add(head);
+            const fm = new THREE.MeshBasicMaterial({ color: COLORS.amarela, side: THREE.DoubleSide });
+            const arms = [1, -1].map((sx) => {
+                const arm = new THREE.Group(); arm.position.set(sx * 0.25, 1.4, 0); g.add(arm);
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 6), poleM); pole.position.y = 1.0; arm.add(pole);
+                const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2, 8, 2), fm); flag.position.set(sx * 0.93, 1.4, 0); arm.add(flag);
+                return { arm, flag, sx };
+            });
+            g.visible = false; g.traverse((m) => { if (m.isMesh) m.castShadow = true; }); scene.add(g);
+            this.local = { g, arms, phase: 0, target: null };
+        }
         // posto na linha de chegada (bandeira quadriculada e verde da largada), do lado oposto aos boxes
         make(0, track.pitSide, true);   // como nas corridas de verdade: do lado dos boxes, bem na linha
         // postos a cada ~320 m, do lado de fora da curva que vem
@@ -122,6 +145,21 @@ export class Marshals {
             if (pl && pl.out === 'desclassificado') { let best = null, bd = 1e9; for (const p of this.posts) { const d = this.ahead(pl.s, p.s); if (d < bd) { bd = d; best = p; } } if (best) set(best, 'preta'); }
         }
         if (forced) for (const [k, f] of Object.entries(forced)) if (this.posts[k]) want.set(this.posts[k], f);   // replay
+        // fiscal extra: perto do perigo mais à frente do jogador (ou do primeiro perigo da pista)
+        const lo = this.local, hz = race && race.mode === 'corrida' ? (this.hazardAhead(race) || this.hazards(race).find((h) => h.onTrack)) : null;
+        if (hz && hz.onTrack) {
+            const tr = this.track, N = tr.n, i = ((Math.round((hz.e.s - 100) / STEP) % N) + N) % N, side = hz.where === 'direita' ? -1 : 1;
+            const lat = side * (tr.width / 2 + 2.4);
+            lo.g.position.set(tr.x[i] + tr.leftX(i) * lat, tr.heightAt(i, lat), tr.z[i] + tr.leftZ(i) * lat);
+            lo.g.rotation.y = tr.heading[i] + Math.PI; lo.g.visible = true;
+            lo.phase += dt * 10;
+            lo.arms.forEach(({ arm, flag, sx }, k) => {
+                arm.rotation.z = sx * (0.5 + Math.sin(lo.phase + k * Math.PI) * 0.7);
+                const pos = flag.geometry.attributes.position, w = 1.8;
+                for (let v = 0; v < pos.count; v++) { const x = pos.getX(v) * sx; pos.setZ(v, Math.sin(x / w * 6 + lo.phase * 2) * 0.12 * (x / w + 0.5)); }
+                pos.needsUpdate = true;
+            });
+        } else lo.g.visible = false;
         for (const p of this.posts) {
             const f = want.get(p) || null;
             if (f !== p.cur) {
@@ -134,6 +172,8 @@ export class Marshals {
                     p.flagM.needsUpdate = true;
                 }
             }
+            // painel luminoso: pisca a cor da bandeira (2 vezes por segundo); apagado sem bandeira
+            if (p.led) { const on = f && f !== 'quadriculada' && Math.floor(this.t * 4) % 2 === 0; p.led.color.setHex(on ? COLORS[f] : 0x15181d); }
             if (f) {
                 p.phase += dt * (f === 'quadriculada' || f === 'amarela' ? 9 : 6);
                 // agita de um lado para o outro por cima da pista; a quadriculada com movimento bem amplo
