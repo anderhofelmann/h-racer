@@ -150,14 +150,6 @@ export function createMoto(opts = {}) {
         const disp = add(new THREE.PlaneGeometry(0.17, 0.085), new THREE.MeshBasicMaterial({ map: dispTex }), 0, 0.965, 0.42);
         disp.rotation.set(-0.75, Math.PI, 0); disp.castShadow = false;
     }
-    // sombra de contato
-    if (!ghost) {
-        const cs = document.createElement('canvas'); cs.width = 64; cs.height = 128;
-        const cx = cs.getContext('2d'), gr = cx.createRadialGradient(32, 64, 4, 32, 64, 62);
-        gr.addColorStop(0, 'rgba(0,0,0,0.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 64, 128);
-        const sh = add(new THREE.PlaneGeometry(0.8, 2.3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cs), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0, 0.035, 0, root);
-        sh.rotation.x = -Math.PI / 2; sh.castShadow = false; sh.renderOrder = 2;
-    }
 
     // piloto caído no asfalto (cópia do piloto, deitada ao lado da moto)
     let fallen = null, down = false, riderOff = false;
