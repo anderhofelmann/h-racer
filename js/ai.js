@@ -101,7 +101,7 @@ export class AIDriver {
         const dx = px - car.x, dz = pz - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
         return {
-            steer: clamp(-ang * 2.4, -1, 1),
+            steer: clamp(-ang * (car.moto ? 5 : 2.4), -1, 1),
             throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0,
             brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0,
             drs: true,
@@ -111,9 +111,10 @@ export class AIDriver {
 
 // batidas entre carros: cada carro vira dois círculos (frente e trás)
 export function collideCars(a, b, onHit) {
-    const pts = (c) => { const [fx, fz] = c.forward(); return [[c.x + fx * 1.35, c.z + fz * 1.35], [c.x - fx * 1.35, c.z - fz * 1.35]]; };
+    const half = a.moto ? 0.6 : 1.35;
+    const pts = (c) => { const [fx, fz] = c.forward(); return [[c.x + fx * half, c.z + fz * half], [c.x - fx * half, c.z - fz * half]]; };
     if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > 49) return;
-    const R = 0.95 * 2;
+    const R = (a.moto ? 0.45 : 0.95) * 2;
     for (const pa of pts(a)) for (const pb of pts(b)) {
         const dx = pb[0] - pa[0], dz = pb[1] - pa[1], d = Math.hypot(dx, dz);
         if (d >= R || d < 1e-6) continue;

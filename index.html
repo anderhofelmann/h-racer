@@ -57,7 +57,7 @@
 <!-- menu inicial -->
 <section id="menu" class="cheia escondido" aria-label="Menu principal">
   <div class="menu-fundo"></div>
-  <header class="marca"><span class="logo">H</span><div><h1>H-RACER</h1><p>Simulador de fórmula · física realista</p></div></header>
+  <header class="marca"><span class="logo">H</span><div><h1>H-RACER</h1><p>Simulador de fórmula e moto · física realista</p></div></header>
   <nav class="menu-lista">
     <button class="item" data-acao="treino"><span><b>Treino livre</b><small>Ande à vontade e conheça a pista</small></span></button>
     <button class="item" data-acao="relogio"><span><b>Contra o relógio</b><small>Bata o seu recorde com o carro fantasma</small></span></button>
@@ -79,6 +79,8 @@
     </div>
     <div class="dois"><button data-pista="-1" aria-label="Pista anterior">Anterior</button><button data-pista="1" aria-label="Próxima pista">Próxima</button></div>
     <div id="pistaRanking" class="ranking escondido"><span class="rotulo">RANKING ONLINE</span><ol></ol></div>
+    <span class="rotulo">CATEGORIA</span>
+    <div class="dois"><button data-veiculo="carro">Carros</button><button data-veiculo="moto">Motos</button></div>
     <span class="rotulo">CLIMA</span>
     <div class="tres" data-clima="weather"><button data-v="seco">Seco</button><button data-v="chuva">Chuva</button><button data-v="aleatorio">Sorteado</button></div>
     <span class="rotulo">HORÁRIO</span>
@@ -298,6 +300,6 @@
   </div>
 </section>
 
-<script type="module" src="js/conta.js?v=25"></script>
+<script type="module" src="js/conta.js?v=26"></script>
 </body>
 </html>

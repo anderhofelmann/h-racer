@@ -4,8 +4,8 @@
 import { Race } from './race.js';
 
 export class QualiSim {
-    constructor(track, shorts, difficulty, weather) {
-        this.track = track; this.queue = shorts.slice(); this.difficulty = difficulty; this.weather = weather;
+    constructor(track, shorts, difficulty, weather, moto = false) {
+        this.moto = moto; this.track = track; this.queue = shorts.slice(); this.difficulty = difficulty; this.weather = weather;
         this.times = {}; this.cur = null;
     }
     get done() { return !this.cur && !this.queue.length; }
@@ -16,7 +16,7 @@ export class QualiSim {
             if (!this.cur) {
                 const s = this.queue.shift();
                 // sozinho na pista: volta de saída + 2 voltas lançadas; vale a melhor
-                const r = new Race(this.track, { mode: 'corrida', laps: 3, gridOrder: [s], difficulty: this.difficulty, weather: this.weather, assists: {}, damage: false });   // volta simulada: sem quebras nem acidentes
+                const r = new Race(this.track, { mode: 'corrida', moto: this.moto, laps: 3, gridOrder: [s], difficulty: this.difficulty, weather: this.weather, assists: {}, damage: false });   // volta simulada: sem quebras nem acidentes
                 r.phase = 'running'; r.lights = 0;
                 for (const e of r.entities) e.reactT = 0;
                 this.cur = { r, s, steps: 0 };

@@ -12,7 +12,8 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 // pistas aceitas e o tempo mínimo possível (s): abaixo disso é erro ou trapaça
-const PISTAS = ['serra-alta' => 70.0, 'vale-verde' => 58.0, 'porto' => 57.0, 'oval' => 36.0];
+const PISTAS = ['serra-alta' => 70.0, 'vale-verde' => 58.0, 'porto' => 57.0, 'oval' => 36.0,
+    'serra-alta-moto' => 80.0, 'vale-verde-moto' => 68.0, 'porto-moto' => 68.0, 'oval-moto' => 42.0];
 const MAX_LISTA = 100;
 $dir = hr_data_dir();
 

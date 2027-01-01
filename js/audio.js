@@ -225,7 +225,7 @@ export class Sound {
         const quiet = [this.engBus, this.roarBus, this.brakeHiss.g, this.squeal2.g, this.squeal.g, this.wind.g, this.grass.g, this.kerb.g, this.brakeHum.g, this.turboG, this.kerbThumpG];
         if (paused) { for (const g of quiet) g.gain.setTargetAtTime(0, t, 0.05); this.kerbDepth.gain.setTargetAtTime(0, t, 0.05); this.othersUpdate([]); return; }
         const rpm = car.rpm, v = car.speed, thr = clamp(throttle, 0, 1), load = 0.35 + 0.65 * thr;
-        const f = rpm / 60 * 3;
+        const f = rpm / 60 * (car.moto ? 2 : 3);   // quatro cilindros na moto, V6 no carro
         // leve tremido do giro (motor de verdade nunca é perfeitamente estável)
         const wob = 1 + Math.sin(t * 37) * 0.003 + Math.sin(t * 13.3) * 0.002;
         for (const l of this.layers) {
@@ -242,7 +242,7 @@ export class Sound {
         this.exhaust.filt.frequency.setTargetAtTime(f * 2.1, t, 0.02);
         this.exhaust.g.gain.setTargetAtTime(0.10 + 0.32 * thr, t, k);
         this.turbo.frequency.setTargetAtTime(2600 + rpm * 0.42, t, 0.05);
-        this.turboG.gain.setTargetAtTime(thr > 0.4 ? 0.010 + 0.016 * (rpm / 12000) : 0.003, t, 0.15);
+        this.turboG.gain.setTargetAtTime(car.moto ? 0 : thr > 0.4 ? 0.010 + 0.016 * (rpm / 12000) : 0.003, t, 0.15);
         // câmbio: corte rápido e um estalo ao subir; estouros ao reduzir
         if (car.gear !== this.prevGear) {
             if (car.gear > this.prevGear && this.prevGear > 0) {

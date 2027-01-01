@@ -25,6 +25,9 @@ export class Race {
     // opts: { mode: 'treino'|'relogio'|'corrida', laps, opponents, difficulty, grid: 'ultimo'|'meio'|'pole', assists, autopilot }
     constructor(track, opts) {
         this.track = track; this.opts = opts;
+        this.moto = !!opts.moto;
+        track.setVehicle(this.moto);
+        if (this.moto) opts = this.opts = { ...opts, damage: false };   // motos: sem quebras nem parada nos boxes
         this.mode = opts.mode;
         this.time = 0;            // relógio da sessão (na corrida, conta da largada)
         this.events = [];         // {type, entity, ...} para a tela
@@ -50,7 +53,7 @@ export class Race {
             // pneu de largada: chuva se molhado; no seco, o seu é o escolhido e os adversários variam
             const wetStart = opts.weather === 'chuva';
             const comp = wetStart ? 'chuva' : driver === me ? (opts.startCompound || 'medio') : ['medio', 'macio', 'medio', 'duro', 'medio'][k % 5];
-            const car = new Car({ setup: driver === me ? opts.setup : undefined, fuel: race ? 30 : 40, compound: comp, wearMul: opts.wearMul ?? 1, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
+            const car = new Car({ moto: this.moto, setup: driver === me ? opts.setup : undefined, fuel: race ? 30 : 40, compound: comp, wearMul: opts.wearMul ?? 1, assists: driver === me ? opts.assists : { abs: true, tc: true, autoGear: true, steerHelp: false } });
             const e = { car, driver, team: TEAMS[driver.team], isPlayer: driver === me, idx: 0, s: 0, lat: 0, lap: 0, lapStart: 0, lastLap: null, bestLap: null,
                 splits: [], invalid: false, finished: false, finishTime: null, warnings: 0, penalty: 0, offTrack: false, hitT: 0, boxReq: false, nextCompound: null, pit: null, pitStops: 0, stuckT: 0, progress: 0, gridPos: k, drsOk: !race };
             this.entities.push(e);
@@ -211,7 +214,7 @@ export class Race {
                 surface: (x, z) => { const n = tr.nearest(x, z, e.idx); return tr.surface(n.i, n.lat); },
                 slope: tr.slope(e.idx, fx, fz),
                 bank: tr.bank[e.idx] * (fx * tr.tx[e.idx] + fz * tr.tz[e.idx]),   // inclinação vista pelo carro (de ré, inverte)
-                drsZone: tr.inDrs(e.idx) && (this.mode !== 'corrida' || (e.drsOk && e.lap >= 2)),
+                drsZone: !this.moto && tr.inDrs(e.idx) && (this.mode !== 'corrida' || (e.drsOk && e.lap >= 2)),
                 draft,
                 grip: this.grip,
             };
@@ -475,6 +478,7 @@ export class Race {
         return rem <= 3 ? 'macio' : rem <= 6 ? 'medio' : 'duro';
     }
     aiStrategy(e) {
+        if (this.moto) return;
         if (this.mode !== 'corrida' || e.boxReq || e.pit || e.finished || e.lap < 1) return;
         const w = Math.max(...e.car.tires.map((t) => t.wear));
         const rem = this.opts.laps - e.lap;   // voltas completas depois desta
@@ -567,6 +571,6 @@ export class Race {
         const dx = tr.lineX[j] - car.x, dz = tr.lineZ[j] - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
         const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * (0.12 / this.grip)) + k) % tr.n])) * 0.97 * Math.sqrt(this.grip);
-        return { steer: Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
+        return { steer: Math.max(-1, Math.min(1, -ang * (car.moto ? 5 : 2.4))), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
     }
 }

@@ -304,6 +304,12 @@ export class Track {
         this.computeSpeedProfile();
     }
 
+    // carro ou moto: muda a velocidade de referência dos adversários e as cores da linha ideal
+    setVehicle(moto) {
+        if (moto) this.computeSpeedProfile(1.2, 0.00001, 0.8, 0.75);
+        else this.computeSpeedProfile();
+    }
+
     // velocidade de referência ao longo da linha ideal (curvas, frenagem e aceleração)
     computeSpeedProfile(gripG = 2.3, aeroK = 0.00042, brakeG = 4.2, accelG = 1.1) {
         const N = this.n, v = new Float64Array(N), g = 9.81;

@@ -38,17 +38,32 @@ export const SPEC = {
     crr: 0.015,
 };
 
+// moto de corrida (1000 cc): leve, potente, freia e vira com menos aderência que o carro e deita nas curvas.
+// No modelo, as "quatro rodas" ficam quase na mesma linha (bitola mínima) e não há transferência de peso lateral.
+export const MOTO_SPEC = {
+    ...SPEC,
+    moto: true,
+    mass: 232, fuelStart: 17, iz: 62,
+    a: 0.70, b: 0.73, h: 0.58, trackF: 0.08, trackR: 0.08, wheelR: 0.31,
+    clA: 0.22, cdA: 0.34, clADrs: 0.22, cdADrs: 0.34, aeroFront: 0.5,
+    powerMax: 195e3, rpmIdle: 5500, rpmPeak: 15500, rpmMax: 17000,
+    gears: [13.9, 11.2, 9.3, 7.9, 6.75, 5.85],
+    brakeMax: 3400, brakeFront: 0.7, engineBrakeK: 0.22,
+    mu0: 1.8, loadRef: 1100,
+    relax: 0.24, heatK: 3.4, wearK: 0.3,
+};
+
 // aderência pela temperatura (ponto ideal ~100 °C)
 // Acerto do carro: asa (1 a 9), balanço de freio (% na dianteira) e marchas (-2 curtas … +2 longas)
 export const SETUP_DEFAULT = { wing: 5, brakeBias: 57, gearing: 0 };
-export function applySetup(setup = {}) {
+export function applySetup(setup = {}, SPEC_ = SPEC) {
     const st = { ...SETUP_DEFAULT, ...setup }, k = st.wing - 5, g = st.gearing;
     return {
-        ...SPEC,
-        clA: SPEC.clA * (1 + 0.045 * k), cdA: SPEC.cdA * (1 + 0.04 * k),
-        clADrs: SPEC.clADrs * (1 + 0.045 * k), cdADrs: SPEC.cdADrs * (1 + 0.04 * k),
-        brakeFront: st.brakeBias / 100,
-        gears: SPEC.gears.map((r) => r * (1 - 0.035 * g)),
+        ...SPEC_,
+        clA: SPEC_.clA * (1 + 0.045 * k), cdA: SPEC_.cdA * (1 + 0.04 * k),
+        clADrs: SPEC_.clADrs * (1 + 0.045 * k), cdADrs: SPEC_.cdADrs * (1 + 0.04 * k),
+        brakeFront: SPEC_.moto ? SPEC_.brakeFront + (st.brakeBias - SETUP_DEFAULT.brakeBias) / 100 : st.brakeBias / 100,
+        gears: SPEC_.gears.map((r) => r * (1 - 0.035 * g)),
     };
 }
 
@@ -70,8 +85,7 @@ export function tyreMul(compound, trackGrip) {
 export function tempGrip(t) { return Math.max(0.82, 1 - 0.00008 * (t - 100) * (t - 100)); }
 
 // potência do motor (W) pelo giro
-export function enginePower(rpm) {
-    const s = SPEC;
+export function enginePower(rpm, s = SPEC) {
     if (rpm <= s.rpmIdle) return s.powerMax * 0.42 * rpm / s.rpmIdle;
     if (rpm <= s.rpmPeak) return s.powerMax * (0.42 + 0.58 * Math.pow((rpm - s.rpmIdle) / (s.rpmPeak - s.rpmIdle), 0.75));
     return s.powerMax * (1 - 0.06 * (rpm - s.rpmPeak) / (s.rpmMax - s.rpmPeak));
@@ -81,11 +95,12 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export class Car {
     constructor(opts = {}) {
-        this.s = applySetup(opts.setup);
+        this.moto = !!opts.moto;
+        this.s = applySetup(opts.setup, this.moto ? MOTO_SPEC : SPEC);
         // danos por peça (0 inteira … 1 destruída): asas, suspensão de cada roda, pneu furado e motor
         this.dmg = { front: 0, rear: 0, susp: [0, 0, 0, 0], flat: [false, false, false, false], engine: 0, wheelOff: [false, false, false, false], suspRun: [0, 0, 0, 0] };
         this.reset(opts.x || 0, opts.z || 0, opts.yaw || 0);
-        this.fuel = opts.fuel ?? SPEC.fuelStart;
+        this.fuel = this.moto ? MOTO_SPEC.fuelStart : opts.fuel ?? SPEC.fuelStart;
         this.assists = Object.assign({ abs: true, tc: true, autoGear: true, steerHelp: true }, opts.assists || {});
         this.compound = opts.compound || 'medio';
         this.wearMul = opts.wearMul ?? 1;      // 0 = sem desgaste, 1 = normal, 2 = alto
@@ -107,7 +122,7 @@ export class Car {
         // No carro: vx para a frente, vy para a esquerda, r positivo = girando à esquerda.
         this.x = x; this.z = z; this.yaw = yaw;
         this.vx = 0; this.vy = 0; this.r = 0;
-        this.gear = 1; this.rpm = SPEC.rpmIdle; this.shiftT = 0;
+        this.gear = 1; this.rpm = this.s.rpmIdle; this.shiftT = 0;
         this.steer = 0; this.steerAngle = 0;
         this.ax = 0; this.ay = 0;                 // acelerações (m/s²), filtradas, para a transferência de peso
         this.drs = false;
@@ -134,7 +149,7 @@ export class Car {
         // ré: reduzindo da 1ª com o carro parado; da ré, subindo volta para a 1ª
         if (this.gear === -1) { if (d > 0) { this.gear = 1; this.shiftT = this.s.shiftTime; } return; }
         if (d < 0 && this.gear === 1) { if (Math.abs(this.vx) < 1.5) { this.gear = -1; this.shiftT = this.s.shiftTime; } return; }
-        const ng = clamp(this.gear + d, 1, 8);
+        const ng = clamp(this.gear + d, 1, this.s.gears.length);
         // proteção do câmbio: recusa a redução que levaria o motor muito além do limite
         if (d < 0) { const rpmNew = Math.abs(this.vx / this.s.wheelR) * 60 / (2 * Math.PI) * this.s.gears[ng - 1]; if (rpmNew > this.s.rpmMax + 900) { this.shiftRefused = true; return; } }
         if (ng !== this.gear && this.shiftT <= 0) { this.gear = ng; this.shiftT = this.s.shiftTime; }
@@ -155,7 +170,8 @@ export class Car {
             const rate = 3.2 * dt;
             this.steer += clamp(target - this.steer, -rate, rate);
         } else this.steer = target;
-        const maxAngle = as.steerHelp ? 0.32 / (1 + v / 26) + 0.02 : 0.30 / (1 + v / 70);
+        // entre-eixos menor vira mais com o mesmo ângulo: na moto o guidão esterça proporcionalmente menos
+        const maxAngle = (as.steerHelp ? 0.32 / (1 + v / 26) + 0.02 : 0.30 / (1 + v / 70)) * (s.moto ? (s.a + s.b) / 3.6 : 1);
         this.steerAngle = -this.steer * maxAngle;   // volante para a direita = rodas para a direita (ângulo negativo)
         // suspensão dianteira torta: o carro puxa para o lado da roda danificada
         this.steerAngle += (this.dmg.susp[0] - this.dmg.susp[1]) * 0.035 * (1 + v / 60);
@@ -172,11 +188,12 @@ export class Car {
                 if (this.revHold > 0.45) { this.gear = -1; this.revHold = 0; }
             } else this.revHold = 0;
             if (this.gear === -1) { if (stopped && (input.throttle || 0) > 0.1) this.gear = 1; }
-            else if (this.rpm > 12150 && this.gear < 8) this.shift(1);
+            else if (this.rpm > s.rpmMax - 350 && this.gear < s.gears.length) this.shift(1);
             else if (this.gear > 1) {
                 const down = Math.abs(wheelRpm) * s.gears[this.gear - 2];
                 const brk = (input.brake || 0) > 0.3;
-                if (down < (brk ? 11200 : 9200) && this.rpm < (brk ? 10200 : 8000)) this.shift(-1);
+                const k = s.rpmMax / 12500;
+                if (down < (brk ? 11200 : 9200) * k && this.rpm < (brk ? 10200 : 8000) * k) this.shift(-1);
             }
         } else {
             if (input.upshift) this.shift(1);
@@ -219,7 +236,7 @@ export class Car {
         const wF = m * G * s.b / L * bankLoad, wR = m * G * s.a / L * bankLoad;
         const dLon = m * this.ax * s.h / L;                 // acelerando: passa peso para trás
         const fzAxle = [wF + down * aeroF - dLon, wR + down * (1 - aeroF) + dLon];
-        const latF = m * this.ay * s.h / s.trackF * 0.48, latR = m * this.ay * s.h / s.trackR * 0.52;
+        const latF = s.moto ? 0 : m * this.ay * s.h / s.trackF * 0.48, latR = s.moto ? 0 : m * this.ay * s.h / s.trackR * 0.52;   // a moto deita: não joga peso para o lado
         // ay > 0 = acelerando para a esquerda (curva à esquerda): carga vai para as rodas da direita
         const fz = [fzAxle[0] / 2 - latF, fzAxle[0] / 2 + latF, fzAxle[1] / 2 - latR, fzAxle[1] / 2 + latR].map(f => Math.max(50, f));
 
@@ -230,15 +247,16 @@ export class Car {
         let drive = 0;
         if (this.shiftT <= 0 && this.rpm < s.rpmMax + 100) {
             const omegaWheel = Math.max(2, Math.abs(this.vx)) / s.wheelR;
-            const p = enginePower(this.rpm) * thr * s.eff * (1 - 0.4 * this.dmg.engine);   // motor danificado perde potência
+            const p = enginePower(this.rpm, s) * thr * s.eff * (1 - 0.4 * this.dmg.engine);   // motor danificado perde potência
             const torqueWheel = p / Math.max(omegaWheel, (s.rpmIdle * 2 * Math.PI / 60) / this.gearRatio());
             drive = torqueWheel / s.wheelR;
             drive = Math.min(drive, 18000); // embreagem/partida: limita o tranco em baixa
+            if (s.moto) drive = Math.min(drive, 0.93 * m * G * s.b / s.h);   // antiempinada: a roda da frente não sai do chão
             if (this.gear === -1) drive = this.vx < -8 ? 0 : -Math.min(drive, 6000);   // ré: devagar, até uns 29 km/h
         }
         // freio-motor ao tirar o pé
-        const engineBrake = thr < 0.05 && this.vx > 1 ? 900 + 2.2 * this.rpm / 100 : 0;
-        const brakeF = brk * s.brakeMax;
+        const engineBrake = thr < 0.05 && this.vx > 1 ? (900 + 2.2 * this.rpm / 100) * (s.engineBrakeK ?? 1) : 0;
+        const brakeF = s.moto ? Math.min(brk * s.brakeMax, 0.95 * m * G * s.a / s.h) : brk * s.brakeMax;   // na moto: sem levantar a traseira
         const brakeReq = [brakeF * s.brakeFront / 2, brakeF * s.brakeFront / 2, brakeF * (1 - s.brakeFront) / 2 + engineBrake / 2, brakeF * (1 - s.brakeFront) / 2 + engineBrake / 2];
 
         // ── pneus ──
@@ -304,11 +322,11 @@ export class Car {
             Mz += lon * bfy - lat * bfx;
             // temperatura e desgaste: calor do escorregamento, ar esfria
             const slideV = Math.abs(wvy) + (slipping ? Math.max(3, Math.abs(wvx) * 0.3) : Math.abs(fx) / Math.max(D, 1) * 0.4);
-            const heat = (Math.abs(t.fy) * Math.abs(wvy) + Math.abs(fx) * slideV * 0.25) * 2.6e-5 + v * 0.011; // escorregar e rodar esquentam
+            const heat = (Math.abs(t.fy) * Math.abs(wvy) + Math.abs(fx) * slideV * 0.25) * 2.6e-5 * (s.heatK ?? 1) + v * 0.011; // escorregar e rodar esquentam
             t.temp += (heat - (t.temp - 28) * (0.006 + 0.00011 * v)) * dt;                                        // o ar esfria devagar
             const dryRain = this.compound === 'chuva' && (env.grip ?? 1) >= 1;   // pneu de chuva no seco gasta e esquenta muito
             if (dryRain) t.temp += heat * dt * 0.5;
-            t.wear = Math.min(1, t.wear + heat * dt * 1.9e-3 * COMPOUNDS[this.compound].wear * this.wearMul * (dryRain ? 2.2 : 1));
+            t.wear = Math.min(1, t.wear + heat * dt * 1.9e-3 * COMPOUNDS[this.compound].wear * this.wearMul * (s.wearK ?? 1) * (dryRain ? 2.2 : 1));
             if (t.wear >= 0.995 && !this.dmg.flat[i] && Math.random() < dt * 0.5) this.dmg.flat[i] = true;   // pneu no fim da vida pode furar
             if (!front) power += Math.max(0, fx * wvx);
         }
@@ -328,6 +346,13 @@ export class Car {
         let ayB = Fy / m - this.r * this.vx;
         this.vx += axB * dt; this.vy += ayB * dt;
         this.r += (Mz / s.iz) * dt;
+        // moto: quem pilota corrige o que o pneu não segura; sem isso o modelo leve rodopia e ganha energia sozinho
+        if (s.moto) {
+            const rMax = Math.min(2.2, 1.6 * G / Math.max(Math.abs(this.vx), 7));
+            this.r = clamp(this.r, -rMax, rMax);
+            const vyMax = 0.6 + 0.07 * Math.abs(this.vx);
+            this.vy = clamp(this.vy, -vyMax, vyMax);
+        }
         // ajuda contra rodopio: quando o carro anda de lado, gira de volta para a direção em que ele vai
         // (sem passar do ponto); bem devagar, o volante vira o carro quase no lugar para voltar à pista
         if (as.spinHelp) {
