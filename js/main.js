@@ -319,7 +319,7 @@ function updateCamera(dt, x, y, z, yaw, car) {
         if (st.camPos.distanceTo(want) > 20) st.camPos.copy(want);
         camera.position.copy(st.camPos);
         camera.lookAt(ax + fx * 5.5, y + (moto ? 0.8 : 0.85), az + fz * 5.5);
-        if (moto && !car.fall) camera.rotateZ(-playerModel.leanAngle * 0.18);
+        if (moto && !car.fall) camera.rotateZ(-playerModel.leanAngle * 0.1);
         camera.fov = 60 + Math.min(12, car.speed * 0.13);
     }
     camera.updateProjectionMatrix();
@@ -926,6 +926,8 @@ function renderSettings() {
     });
     document.querySelectorAll('[data-visual]').forEach((b) => {
         b.classList.toggle('ativo', settings.carStyle === b.dataset.visual);
+        if (b.dataset.visual === 'moderno') b.textContent = isMoto() ? 'Moderna' : 'Fórmula moderna';
+        if (b.dataset.visual === 'anguloso') b.textContent = isMoto() ? 'Angulosa' : 'Moderna angulosa';
         b.onclick = () => { if (settings.carStyle === b.dataset.visual) return; settings.carStyle = b.dataset.visual; saveSettings(settings); rebuildPlayerModel(); renderSettings(); };
     });
     document.querySelectorAll('[data-halo]').forEach((b) => {
@@ -1092,7 +1094,7 @@ function replayFrame(dt) {
     race.entities.forEach((e, i) => {
         const s = rec.at(i, rp.t);
         const rn = track.nearest(s.x, s.z, s.idx), rt = onTrack(rn.i, rn.lat, s.yaw);
-        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, roll: rt.roll, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0 }, rt.y, rp.playing ? dt * rp.speed : 0);
+        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, roll: rt.roll, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0, replay: true, fall: null }, rt.y, rp.playing ? dt * rp.speed : 0);
         if (e.model.setLow) e.model.setLow(false);
         // danos e pneus como estavam naquele instante da corrida
         if (e.model.setDamage) { e.model.setDamage(s.dmg); e.model.setCompound(s.compound); }

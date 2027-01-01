@@ -56,20 +56,61 @@ export function createMoto(opts = {}) {
     // ── motor, carenagem e tanque ──
     box(0.25, 0.26, 0.46, M.carbon, 0, 0.42, 0.03);
     box(0.12, 0.2, 0.34, M.metal, 0, 0.4, 0.1);
+    // três visuais, como nos carros: original (arredondada), moderna (mais asas) e angulosa (facetada)
+    const style = opts.style === 'moderno' || opts.style === 'anguloso' ? opts.style : 'original';
     const parts = { side: {}, wing: {} };   // peças que se soltam nas batidas
-    for (const s of [-1, 1]) {   // laterais da carenagem
-        parts.side[s] = [blob(0.05, 0.24, 0.4, M.paint, s * 0.17, 0.57, 0.24, -0.12), blob(0.036, 0.07, 0.34, M.accent, s * 0.2, 0.5, 0.26, -0.2)];
-        parts.wing[s] = box(0.16, 0.012, 0.11, M.carbon, s * 0.25, 0.7, 0.56, -0.15);   // asinhas
-    }
-    parts.nose = blob(0.18, 0.16, 0.26, M.paint, 0, 0.82, 0.56, 0.35);  // bico
-    blob(0.15, 0.09, 0.3, M.accent, 0, 0.32, 0.26, 0.05);              // quilha
     const smoke = M.glass.clone(); smoke.transparent = true; smoke.opacity = ghost ? 0.25 : 0.38; smoke.depthWrite = false;   // bolha fumê: dá para ver através
-    const screen = blob(0.1, 0.085, 0.03, smoke, 0, 0.975, 0.57, -0.9); screen.renderOrder = 3; screen.castShadow = false;
-    blob(0.17, 0.14, 0.27, M.paint, 0, 0.8, 0.08);                     // tanque
-    blob(0.06, 0.04, 0.24, M.accent, 0, 0.92, 0.1);
-    blob(0.13, 0.1, 0.34, M.paint, 0, 0.8, -0.46, 0.22);               // rabeta
-    parts.tail = [blob(0.1, 0.06, 0.2, M.accent, 0, 0.88, -0.66, 0.28), box(0.09, 0.045, 0.03, M.red, 0, 0.84, -0.86)];
-    const pipe = parts.pipe = add(new THREE.CylinderGeometry(0.06, 0.045, 0.42, 14), M.metal, -0.15, 0.6, -0.55); pipe.rotation.x = Math.PI / 2 - 0.25;
+    let screen, pipe;
+    // cunha: largura e altura atrás (z-) e na frente (z+), para a carenagem angulosa
+    const wedge = (wB, hB, wF, hF, len, mat, x, y, z, rx = 0) => {
+        const g = new THREE.BoxGeometry(1, 1, len).toNonIndexed(), p = g.attributes.position;
+        for (let k = 0; k < p.count; k++) { const fr = p.getZ(k) > 0; p.setX(k, p.getX(k) * (fr ? wF : wB)); p.setY(k, p.getY(k) * (fr ? hF : hB)); }
+        g.computeVertexNormals();
+        const m = add(g, mat, x, y, z); m.rotation.x = rx; return m;
+    };
+    if (style === 'anguloso') {
+        for (const s of [-1, 1]) {
+            const side = wedge(0.07, 0.24, 0.1, 0.44, 0.66, M.paint, s * 0.165, 0.57, 0.27, -0.12);
+            const blade = wedge(0.02, 0.03, 0.035, 0.13, 0.62, M.accent, s * 0.225, 0.5, 0.25, -0.26);
+            parts.side[s] = [side, blade, wedge(0.015, 0.02, 0.02, 0.07, 0.34, M.carbon, s * 0.228, 0.66, 0.2, 0.18)];
+            parts.wing[s] = box(0.22, 0.014, 0.12, M.accent, s * 0.27, 0.7, 0.58, -0.12);
+            parts.wing[s].rotation.z = -s * 0.22;
+            const tip = box(0.016, 0.11, 0.12, M.carbon, s * 0.11, 0.004, 0, 0, parts.wing[s]); tip.rotation.x = 0;
+        }
+        parts.nose = wedge(0.34, 0.3, 0.08, 0.05, 0.42, M.paint, 0, 0.8, 0.66, 0.3);
+        wedge(0.3, 0.12, 0.12, 0.08, 0.56, M.accent, 0, 0.31, 0.27, 0.06);                       // quilha
+        screen = wedge(0.2, 0.012, 0.08, 0.012, 0.19, smoke, 0, 0.985, 0.57, -0.6);
+        wedge(0.3, 0.2, 0.36, 0.26, 0.46, M.paint, 0, 0.8, 0.07);                                // tanque
+        wedge(0.08, 0.04, 0.16, 0.05, 0.4, M.accent, 0, 0.93, 0.1, 0.06);
+        wedge(0.07, 0.06, 0.26, 0.18, 0.62, M.paint, 0, 0.84, -0.5, 0.24);                       // rabeta em ponta
+        parts.tail = [wedge(0.03, 0.02, 0.18, 0.06, 0.4, M.accent, 0, 0.94, -0.66, 0.32), box(0.1, 0.03, 0.03, M.red, 0, 0.9, -0.85)];
+        for (const s of [-1, 1]) parts.tail.push(wedge(0.01, 0.015, 0.018, 0.07, 0.34, M.carbon, s * 0.11, 0.9, -0.62, 0.3));
+        pipe = wedge(0.11, 0.11, 0.08, 0.08, 0.38, M.metal, -0.15, 0.58, -0.55, 0.22);
+    } else {
+        const modern = style === 'moderno';
+        for (const s of [-1, 1]) {   // laterais da carenagem
+            parts.side[s] = [blob(0.05, 0.24, 0.4, M.paint, s * 0.17, 0.57, 0.24, -0.12), blob(0.036, 0.07, 0.34, M.accent, s * 0.2, 0.5, 0.26, -0.2)];
+            parts.wing[s] = box(0.16, 0.012, 0.11, M.carbon, s * 0.25, 0.7, 0.56, -0.15);   // asinhas
+            if (modern) {   // asas em dois andares, fechadas na ponta, e o defletor na lateral
+                box(0.17, 0.012, 0.1, M.carbon, 0, -0.1, 0.01, 0, parts.wing[s]);
+                box(0.014, 0.115, 0.12, M.accent, s * 0.085, -0.05, 0.005, 0, parts.wing[s]);
+                parts.side[s].push(blob(0.06, 0.07, 0.17, M.carbon, s * 0.2, 0.34, 0.16, 0.1), box(0.03, 0.05, 0.2, M.carbon, s * 0.15, 0.24, -0.34, -0.25));
+            }
+        }
+        parts.nose = blob(0.18, 0.16, modern ? 0.3 : 0.26, M.paint, 0, 0.82, 0.56, 0.35);  // bico
+        blob(0.15, 0.09, modern ? 0.38 : 0.3, M.accent, 0, 0.32, modern ? 0.18 : 0.26, 0.05);   // quilha
+        screen = blob(0.1, 0.085, 0.03, smoke, 0, 0.975, 0.57, -0.9);
+        blob(0.17, 0.14, 0.27, M.paint, 0, 0.8, 0.08);                     // tanque
+        blob(0.06, 0.04, 0.24, M.accent, 0, 0.92, 0.1);
+        blob(0.13, 0.1, 0.34, M.paint, 0, 0.8, -0.46, 0.22);               // rabeta
+        parts.tail = [blob(0.1, 0.06, 0.2, M.accent, 0, 0.88, -0.66, 0.28), box(0.09, 0.045, 0.03, M.red, 0, 0.84, -0.86)];
+        if (modern) for (const s of [-1, 1]) for (const [y, z] of [[0.95, -0.6], [0.99, -0.76]]) {   // aletas da rabeta
+            const fin = box(0.012, 0.09, 0.09, M.carbon, s * 0.08, y, z, 0.5); fin.rotation.z = -s * 0.35; parts.tail.push(fin);
+        }
+        pipe = add(new THREE.CylinderGeometry(0.06, 0.045, 0.42, 14), M.metal, -0.15, 0.6, -0.55); pipe.rotation.x = Math.PI / 2 - 0.25;
+    }
+    screen.renderOrder = 3; screen.castShadow = false;
+    parts.pipe = pipe;
     for (const s of [-1, 1]) limb([s * 0.07, 0.92, 0.45], [s * 0.26, 0.9, 0.36], 0.018, M.carbon);   // semiguidões
     // placa com o número
     let numTex = null;
@@ -128,21 +169,29 @@ export function createMoto(opts = {}) {
     };
     const fair = { paint: paint.clone(), accent: accent.clone(), scratch: new THREE.Color(0x3a3d42) };
     let spinAngle = 0, angle = 0, prevYaw = null, isLow = false;
-    // inclinação pela curva que está fazendo (vale na corrida, no replay e no fantasma)
-    const tilt = (yaw, v, dt) => {
+    // inclinação pela força centrífuga. Na corrida vem da aceleração lateral da física; no replay e no
+    // fantasma, que não a gravam, é calculada pela curva do percurso.
+    const tilt = (yaw, v, dt, ay) => {
         if (prevYaw === null) prevYaw = yaw;
         let d = yaw - prevYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
         prevYaw = yaw;
         if (dt > 0) {
-            const want = Math.max(-1.05, Math.min(1.05, -Math.atan(v * (d / dt) / 9.81)));
-            angle += (want - angle) * Math.min(1, dt * 7);
+            const forca = ay ?? v * (d / dt);
+            const want = Math.max(-1.05, Math.min(1.05, -Math.atan(forca / 9.81)));
+            angle += (want - angle) * Math.min(1, dt * (ay === undefined ? 4 : 8));
         }
         lean.rotation.z = angle;
         lean.position.y = 0;
+        // piloto joga o corpo para dentro da curva, mais quanto mais deitada a moto
+        const fora = Math.max(0, Math.min(1, (Math.abs(angle) - 0.12) / 0.75)), lado = -Math.sign(angle);
+        rider.position.x = lado * fora * 0.09;
+        torso.position.x = lado * fora * 0.14; torso.position.y = -fora * 0.02;
+        helmet.position.x = lado * fora * 0.19; helmet.position.y = 1.28 - fora * 0.05;
     };
     // moto no chão, deitada para o lado da queda, com o piloto jogado ao lado
     const setDown = (dir, thrown) => {
         down = !!dir; riderOff = down && thrown;
+        rider.position.x = torso.position.x = torso.position.y = helmet.position.x = 0; helmet.position.y = 1.28;
         rider.visible = torso.visible = !riderOff; if (riderOff) helmet.visible = false;
         if (down) { angle = -dir * 1.42; lean.rotation.z = angle; lean.position.y = 0.24; }
         if (riderOff && !ghost) {
@@ -187,7 +236,7 @@ export function createMoto(opts = {}) {
             root.rotation.order = 'YXZ';
             root.rotation.y = car.yaw;
             root.rotation.z = car.roll || 0;
-            tilt(car.yaw, Math.max(0, car.vx), dt);
+            tilt(car.yaw, Math.max(0, car.vx), dt, car.replay ? undefined : car.ay || 0);
             body.rotation.x = Math.max(-0.035, Math.min(0.035, -(car.gLon || 0) * 0.014));
             spinAngle += (car.vx / R) * dt;
             for (const w of wheels) w.spin.rotation.x = spinAngle;

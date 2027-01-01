@@ -582,7 +582,7 @@ export class Race {
         const f = p.s / 2, i0 = Math.floor(f) % tr.n, i1 = (i0 + 1) % tr.n, a = f - Math.floor(f);
         const cx = tr.x[i0] + (tr.x[i1] - tr.x[i0]) * a, cz = tr.z[i0] + (tr.z[i1] - tr.z[i0]) * a;
         car.x = cx + tr.leftX(i0) * lat; car.z = cz + tr.leftZ(i0) * lat; car.yaw = tr.heading[i0];
-        car.vx = p.v; car.vy = 0; car.r = 0; car.steer = 0; car.steerAngle = 0; car.drs = false;
+        car.vx = p.v; car.vy = 0; car.r = 0; car.ay = 0; car.lat = 0; car.steer = 0; car.steerAngle = 0; car.drs = false;
         car.gear = p.v < 1 ? 1 : Math.min(4, 1 + Math.floor(p.v / 8)); car.rpm = p.v < 1 ? 4200 : 6500 + p.v * 120;
     }
 
@@ -614,6 +614,6 @@ export class Race {
         const dx = tr.lineX[j] - car.x, dz = tr.lineZ[j] - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
         const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * (0.12 / this.grip)) + k) % tr.n])) * 0.97 * Math.sqrt(this.grip);
-        return { steer: car.moto ? car.steerFor(ang, Math.hypot(dx, dz)) : Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
+        return { ai: true, steer: car.moto ? car.steerFor(ang, Math.hypot(dx, dz)) : Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
     }
 }

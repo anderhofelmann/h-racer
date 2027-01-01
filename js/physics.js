@@ -422,7 +422,10 @@ export class Car {
         // ── comandos ──
         const revAuto = this.gear === -1 && as.autoGear;
         const thr = clamp((revAuto ? input.brake : input.throttle) || 0, 0, 1), brk = clamp((revAuto ? input.throttle : input.brake) || 0, 0, 1);
-        const target = clamp(input.steer || 0, -1, 1), rate = (as.steerHelp ? 3.4 : 8) * dt;
+        // toque curto inclina pouco; segurando, a moto vai deitando até o fim. Soltar endireita depressa.
+        const target = clamp(input.steer || 0, -1, 1);
+        const entrando = target * this.steer >= 0 && Math.abs(target) > Math.abs(this.steer);
+        const rate = (input.ai ? 3.4 : entrando ? (as.steerHelp ? 1.25 : 1.8) : 5) * dt;
         this.steer += clamp(target - this.steer, -rate, rate);
         this.steerAngle = -this.steer * 0.12 / (1 + sp / 20);
 
@@ -460,12 +463,13 @@ export class Car {
         const help = Math.sin(clamp(-turnSign * (env.bank || 0), 0, 0.5));
         const aTurn = aMax * (1 + 0.9 * help) + G * help;
         this.aMax = aTurn;
-        let want = -this.steer * lim * aTurn;
+        let want = -(input.ai ? this.steer : Math.sign(this.steer) * Math.abs(this.steer) ** 1.5) * lim * aTurn;
         const byRadius = sp * sp / 6;                          // devagar: limite é o raio de giro, não o pneu
         want = clamp(want, -byRadius, byRadius);
         if (sp > 5) want += (d.susp[0] - d.susp[1]) * 2.2;     // garfo torto puxa
         if (this.lat === undefined) this.lat = 0;
-        this.lat += clamp(want - this.lat, -44 * dt, 44 * dt); // deitar e levantar leva um instante
+        const rolagem = (input.ai ? 44 : 32) * dt;
+        this.lat += clamp(want - this.lat, -rolagem, rolagem); // deitar e levantar leva um instante
         const side = Math.abs(this.lat) / aTurn;
         // aderência dividida entre a curva e o freio/acelerador
         const avail = aMax * Math.sqrt(Math.max(0, 1 - Math.min(1, side) ** 2));
