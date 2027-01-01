@@ -1094,7 +1094,7 @@ function replayFrame(dt) {
     race.entities.forEach((e, i) => {
         const s = rec.at(i, rp.t);
         const rn = track.nearest(s.x, s.z, s.idx), rt = onTrack(rn.i, rn.lat, s.yaw);
-        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, roll: rt.roll, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0, replay: true, fall: null }, rt.y, rp.playing ? dt * rp.speed : 0);
+        e.model.sync({ ...e.car, x: s.x, z: s.z, yaw: s.yaw, roll: rt.roll, vx: s.kmh / 3.6, steerAngle: s.steerAngle, gLat: 0, gLon: 0, replay: true, fall: null, curva: forcaCurva(rn.i, s.kmh / 3.6) }, rt.y, rp.playing ? dt * rp.speed : 0);
         if (e.model.setLow) e.model.setLow(false);
         // danos e pneus como estavam naquele instante da corrida
         if (e.model.setDamage) { e.model.setDamage(s.dmg); e.model.setCompound(s.compound); }
@@ -1257,6 +1257,13 @@ function onTrack(idx, lat, yaw) {
     return { y: track.heightAt(idx, lat), roll: b * Math.cos(yaw - track.heading[idx]) };
 }
 
+// força que a curva da pista pede ali (m/s²): a moto só deita para não ser jogada para fora
+function forcaCurva(idx, v) {
+    let c = 0;
+    for (let k = -8; k <= 20; k++) c = Math.max(c, Math.abs(track.curv[(idx + k + track.n) % track.n]));
+    return v * v * c;
+}
+
 // ── loop ──
 let last = performance.now();
 function lerpEntity(e, a) {
@@ -1343,7 +1350,7 @@ function frame(now) {
     const y = pt.y + (bump ? Math.sin(now * 0.09) * 0.006 * bump * Math.min(1, car.speed / 10) : 0);
     playerModel.setDamage(car.dmg); playerModel.setCompound(car.compound);
     for (const { entity: e, model } of aiModels) { model.setDamage(e.car.dmg); model.setCompound(e.car.compound); }
-    playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, roll: pt.roll, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon }, y, st.screen === 'play' ? dt : 0);
+    playerModel.sync({ ...car, x: pp.x, z: pp.z, yaw: pp.yaw, roll: pt.roll, vx: car.vx, steerAngle: car.steerAngle, gLat: car.gLat, gLon: car.gLon, curva: forcaCurva(p.idx, car.speed) }, y, st.screen === 'play' ? dt : 0);
     pitVisual(p, playerModel);
     if (p.out) crashVisual(p, playerModel); else playerModel.root.visible = true;
     // adversários (versão simples quando longe)
@@ -1391,7 +1398,7 @@ function frame(now) {
     for (const { entity: e, model } of aiModels) {
         const q = lerpEntity(e, a);
         const qt = onTrack(e.idx, e.lat, q.yaw);
-        model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, roll: qt.roll, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon }, qt.y, st.screen === 'play' ? dt : 0);
+        model.sync({ ...e.car, x: q.x, z: q.z, yaw: q.yaw, roll: qt.roll, vx: e.car.vx, steerAngle: e.car.steerAngle, gLat: e.car.gLat, gLon: e.car.gLon, curva: forcaCurva(e.idx, e.car.speed) }, qt.y, st.screen === 'play' ? dt : 0);
         model.setLow((q.x - pp.x) ** 2 + (q.z - pp.z) ** 2 > 110 * 110);
         pitVisual(e, model);
         if (e.out) crashVisual(e, model); else model.root.visible = true;

@@ -168,17 +168,22 @@ export function createMoto(opts = {}) {
         g.visible = false; root.add(g); return g;
     };
     const fair = { paint: paint.clone(), accent: accent.clone(), scratch: new THREE.Color(0x3a3d42) };
-    let spinAngle = 0, angle = 0, prevYaw = null, isLow = false;
+    let spinAngle = 0, angle = 0, prevYaw = null, isLow = false, forcaF = 0;
     // inclinação pela força centrífuga. Na corrida vem da aceleração lateral da física; no replay e no
     // fantasma, que não a gravam, é calculada pela curva do percurso.
-    const tilt = (yaw, v, dt, ay) => {
+    const tilt = (yaw, v, dt, ay, curva) => {
         if (prevYaw === null) prevYaw = yaw;
         let d = yaw - prevYaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
         prevYaw = yaw;
         if (dt > 0) {
-            const forca = ay ?? v * (d / dt);
-            const want = Math.max(-1.05, Math.min(1.05, -Math.atan(forca / 9.81)));
-            angle += (want - angle) * Math.min(1, dt * (ay === undefined ? 4 : 8));
+            // correções curtas são filtradas e força pequena (reta) quase não inclina; nas curvas fortes vale inteira
+            let pedida = ay ?? v * (d / dt);
+            if (curva !== undefined) pedida = Math.max(-curva - 2, Math.min(curva + 2, pedida));   // na reta, correção de direção não deita a moto
+            forcaF += (pedida - forcaF) * Math.min(1, dt * (ay === undefined ? 4 : 7));
+            const t = Math.max(0, Math.min(1, (Math.abs(forcaF) / 9.81 - 0.15) / 0.65));
+            const util = forcaF * t * t * (3 - 2 * t);
+            const want = Math.max(-1.05, Math.min(1.05, -Math.atan(util / 9.81)));
+            angle += (want - angle) * Math.min(1, dt * 8);
         }
         lean.rotation.z = angle;
         lean.position.y = 0;
@@ -231,12 +236,12 @@ export function createMoto(opts = {}) {
             torso.visible = helmet.visible; rider.visible = true;
             if (fallen) fallen.visible = false;
             down = riderOff = false;
-            if (wasOff) angle = 0;   // levantou: a moto volta a ficar em pé
+            if (wasOff) angle = forcaF = 0;   // levantou: a moto volta a ficar em pé
             root.position.set(car.x, y, car.z);
             root.rotation.order = 'YXZ';
             root.rotation.y = car.yaw;
             root.rotation.z = car.roll || 0;
-            tilt(car.yaw, Math.max(0, car.vx), dt, car.replay ? undefined : car.ay || 0);
+            tilt(car.yaw, Math.max(0, car.vx), dt, car.replay ? undefined : car.ay || 0, car.curva);
             body.rotation.x = Math.max(-0.035, Math.min(0.035, -(car.gLon || 0) * 0.014));
             spinAngle += (car.vx / R) * dt;
             for (const w of wheels) w.spin.rotation.x = spinAngle;
