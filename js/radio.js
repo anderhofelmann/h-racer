@@ -33,6 +33,7 @@ export class Radio {
         const now = performance.now() / 1000;
         if (cooldown && this.last[key] && now - this.last[key] < cooldown) return;
         this.last[key] = now;
+        if (this.adapt) text = this.adapt(text);   // nas motos: "moto" no lugar de "carro"
         if (this.queue.length >= 3) { const low = this.queue.findIndex((q) => q.prio < prio); if (low >= 0) this.queue.splice(low, 1); else return; }
         const item = { text, prio, when, at: now };
         if (prio >= 3) this.queue.unshift(item); else this.queue.push(item);
@@ -194,7 +195,13 @@ export class Engineer {
                         : ev.damage > 0.3 ? `O motor continua perdendo rendimento, ${this.name}, já são ${Math.round(ev.damage * 100)} por cento de dano. Poupe o giro, senão não chegamos ao fim.`
                         : 'Estamos vendo desgaste no motor por giro alto. Ele já perdeu um pouco de potência. Troque de marcha antes do limite.',
                 }[ev.part || 'asa'];
-                this.say(txt, { key: 'dano-' + (ev.part || 'asa'), cooldown: 8, prio: 3 });
+                const moto = race.moto && {
+                    'asa': ev.damage > 0.55 ? `A carenagem está destruída, ${this.name}! Venha para o box, aperte B.` : 'A carenagem foi atingida. A moto perde um pouco de velocidade na reta, mas dá para seguir.',
+                    'asa-traseira': `A rabeta foi danificada, ${this.name}. Dá para continuar.`,
+                    'suspensao': `O garfo entortou, ${this.name}. A moto vai puxar para um lado. Dá para consertar no box, aperte B.`,
+                    'motor': `${this.name}, o motor foi danificado na queda e perdeu potência. Vamos administrar até o fim.`,
+                }[ev.part || 'asa'];
+                this.say(moto || txt, { key: 'dano-' + (ev.part || 'asa'), cooldown: 8, prio: 3 });
             } break;
             case 'acidente':
                 if (me) {
@@ -204,6 +211,10 @@ export class Engineer {
                     const ahead = (() => { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; return ds; })();
                     this.say(`Bandeira amarela! Acidente forte com ${ev.entity.driver.name}${ahead < 900 ? ', logo à frente' : ''}. Tire o pé no trecho e cuidado com os destroços e o resgate na pista.`, { key: 'acidente', cooldown: 6, prio: 3 });
                 }
+                break;
+            case 'queda':
+                if (me) this.say(`${this.name}, você caiu! Está tudo bem? Levante a moto e volte com calma.`, { key: 'queda', cooldown: 6, prio: 3 });
+                else { let ds = ev.entity.s - p.s; const L = this.c.track.length; if (ds < 0) ds += L; if (ds < 700) this.say(`${ev.entity.driver.name} caiu logo à frente, atenção!`, { key: 'queda-ai', cooldown: 6, prio: 3 }); }
                 break;
             case 'roda-aviso': if (me) this.say(`${this.name}, a suspensão quebrada não vai aguentar muito. Se continuar, a roda vai soltar. Box, aperte B!`, { key: 'roda', cooldown: 10, prio: 3 }); break;
             case 'roda-solta': if (me) this.say('Perdemos a roda! O carro vai ficar muito instável. Devagar até o box, sem forçar.', { prio: 3 }); else this.say(`${ev.entity.driver.name} perdeu uma roda, cuidado com a roda solta na pista!`, { key: 'roda-ai', cooldown: 8, prio: 2 }); break;

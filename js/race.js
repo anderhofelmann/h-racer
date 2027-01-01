@@ -27,7 +27,6 @@ export class Race {
         this.track = track; this.opts = opts;
         this.moto = !!opts.moto;
         track.setVehicle(this.moto);
-        if (this.moto) opts = this.opts = { ...opts, damage: false };   // motos: sem quebras nem parada nos boxes
         this.mode = opts.mode;
         this.time = 0;            // relógio da sessão (na corrida, conta da largada)
         this.events = [];         // {type, entity, ...} para a tela
@@ -226,7 +225,7 @@ export class Race {
         }
         // batidas entre carros
         for (let a = 0; a < ents.length; a++) for (let b = a + 1; b < ents.length; b++)
-            if (!ents[a].pit && !ents[b].pit && !(ents[a].out && this.time - ents[a].outT > 1.2) && !(ents[b].out && this.time - ents[b].outT > 1.2)) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.noteContact(ents[a], ents[b], v, wa, wb); this.hurt(ents[a], v, 7, { ...wa, other: ents[b] }); this.hurt(ents[b], v, 7, { ...wb, other: ents[a] }); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
+            if (!ents[a].pit && !ents[b].pit && !(this.moto && (ents[a].car.fall || ents[b].car.fall)) && !(ents[a].out && this.time - ents[a].outT > 1.2) && !(ents[b].out && this.time - ents[b].outT > 1.2)) collideCars(ents[a].car, ents[b].car, (v, wa, wb) => { ents[a].hitT = ents[b].hitT = this.time; this.noteContact(ents[a], ents[b], v, wa, wb); this.hurt(ents[a], v, 7, { ...wa, other: ents[b] }); this.hurt(ents[b], v, 7, { ...wb, other: ents[a] }); if (ents[a].isPlayer || ents[b].isPlayer) this.events.push({ type: 'batida', v }); });
         // posição na pista, muro, voltas
         for (const e of ents) this.track1(e);
         this.stewards();
@@ -289,6 +288,7 @@ export class Race {
                 e.lat -= side * depth;
             }
         }
+        if (this.moto) this.checkFall(e);
         // linha de chegada (instante exato do cruzamento)
         if (prevS > L - 120 && e.s < 120 && car.vx > 0) {
             const frac = (L - prevS) / Math.max(1e-6, e.s + L - prevS);
@@ -315,7 +315,7 @@ export class Race {
         if ((!e.isPlayer || this.opts.autopilot) && this.phase === 'running' && !e.finished && !e.pit) {
             const stuck = car.speed < 2.5 || Math.abs(n.lat) > tr.width / 2 + 6 || Math.abs(Math.atan2(car.vy, Math.abs(car.vx))) > 1.2;
             e.stuckT = stuck ? e.stuckT + DT : Math.max(0, e.stuckT - DT * 2);
-            if (e.stuckT > 2.5 && !e.out && !e.failing) this.recover(e);
+            if (e.stuckT > 2.5 && !e.out && !e.failing && !car.fall) this.recover(e);
         }
     }
 
@@ -323,6 +323,7 @@ export class Race {
     // batida: decide qual peça quebra pelo lugar e pela direção da pancada
     //   de frente → asa dianteira · por trás → asa traseira · de lado → suspensão daquela roda (e às vezes fura o pneu)
     hurt(e, v, limit, w = { lon: 1, nf: 1, nl: 0 }) {
+        if (this.moto) { this.motoHurt(e, v, limit, w); return; }
         if (v <= limit || this.opts.damage === false) return;
         // pancada muito forte na corrida: acidente grave, o carro está fora
         const fresh = (x) => x.safeT != null && this.time - x.safeT < 4;
@@ -347,6 +348,42 @@ export class Race {
         if (!e.isPlayer && d.susp[wi] >= 0.9 && e.failAt == null && this.mode === 'corrida') { e.failAt = 0; e.failType = 'suspensão quebrada na batida'; }
         if (v > limit + 6 && !d.flat[wi] && Math.random() < 0.4) { d.flat[wi] = true; this.events.push({ type: 'dano', entity: e, part: 'furo', wheel: wi, damage: 1 }); }
     }
+    // moto: pancada forte tira da prova; média derruba; leve só estraga
+    motoHurt(e, v, limit, w) {
+        const wall = limit >= 10, c = e.car, d = c.dmg, o = w.other;
+        if (this.opts.damage === false || v <= (wall ? 4 : 2.5) || e.out) return;
+        // quem acabou de levantar, e quem está caído, não derruba ninguém; entre adversários um toque só estraga
+        const recent = (x) => x.safeT != null && this.time - x.safeT < 5;
+        const safe = recent(e) || (o && (recent(o) || o.car.fall)) || (o && !e.isPlayer && !o.isPlayer && v < 20);
+        if (!safe && this.mode === 'corrida' && this.phase === 'running' && !e.finished && v > (wall ? (c.fall ? 28 : 18) : 21)) { this.wreck(e, v, w); return; }
+        if (!c.fall && !safe && v > (wall ? 9 : 8)) { c.fallDown(w.nl > 0 ? -1 : 1, 2.2); return; }   // o dano da queda entra em checkFall
+        this.motoDamage(e, Math.max(0, v - (wall ? 4 : 2.5)) * 0.03, w.nf > -0.3 ? 'asa' : 'asa-traseira');
+    }
+    motoDamage(e, amt, part) {
+        if (this.opts.damage === false || amt <= 0) return;
+        const d = e.car.dmg, key = part === 'asa' ? 'front' : part === 'asa-traseira' ? 'rear' : 'engine';
+        if (key === 'front' && d.front < 0.01) d.frontSide = Math.random() < 0.5 ? 1 : -1;
+        const b = d[key]; d[key] = Math.min(1, b + amt);
+        if (Math.floor(d[key] * 5) > Math.floor(b * 5)) this.events.push({ type: 'dano', entity: e, part: key === 'engine' ? 'motor' : part, damage: d[key] });
+    }
+    // começo e fim de uma queda: estragos, bandeira amarela e volta à pista
+    checkFall(e) {
+        const c = e.car;
+        if (c.fall && !e.fallen) {
+            e.fallen = true; e.falls = (e.falls || 0) + 1; e.invalid = true;
+            const v = c.fall.v0;
+            this.motoDamage(e, 0.12 + v * 0.004 * Math.random(), 'asa');
+            if (Math.random() < 0.35) this.motoDamage(e, 0.1 + Math.random() * 0.2, 'motor');
+            if (this.opts.damage !== false && v > 30 && Math.random() < 0.3) { const w = Math.random() < 0.5 ? 0 : 1; c.dmg.susp[w] = Math.min(1, c.dmg.susp[w] + 0.35); this.events.push({ type: 'dano', entity: e, part: 'suspensao', wheel: w, damage: c.dmg.susp[w] }); }
+            this.events.push({ type: 'queda', entity: e, v });
+            if (this.mode === 'corrida' && !(this.yellow && this.time < this.yellow.until)) this.yellow = { idx: e.idx, s: e.s, until: this.time + 7, entity: e };
+        } else if (!c.fall && e.fallen) {
+            e.fallen = false; e.safeT = this.time;
+            if (Math.abs(e.lat) > this.track.width / 2 + 0.5) this.recover(e);
+            this.events.push({ type: 'levantou', entity: e });
+        }
+    }
+
     // ── comissários: toques com o jogador envolvido são investigados e podem ser punidos ──
     noteContact(a, b, v, wa, wb) {
         if (this.mode !== 'corrida' || this.phase !== 'running' || (!a.isPlayer && !b.isPlayer) || a.out || b.out || a.pit || b.pit) return;
@@ -436,9 +473,10 @@ export class Race {
             if (Math.random() < chance) {
                 // a traseira escapa e o carro sai para o lado de fora da curva (onde fica o muro)
                 const out = tr.curv[(i + 30) % tr.n] > 0 ? -1 : 1, dir = Math.random() < 0.5 ? -1 : 1;
-                c.r += dir * (0.8 + Math.random() * 0.6); c.vy += out * (2 + Math.random() * 3); c.spinOutT = 1.2 + Math.random() * 0.7;
+                if (this.moto) c.fallDown(-out);   // moto: erro na entrada da curva é queda
+                else { c.r += dir * (0.8 + Math.random() * 0.6); c.vy += out * (2 + Math.random() * 3); c.spinOutT = 1.2 + Math.random() * 0.7; }
                 e.mistakeT = this.time;
-                this.events.push({ type: 'rodada', entity: e });
+                if (!this.moto) this.events.push({ type: 'rodada', entity: e });
             }
         }
         return cmd;
@@ -460,6 +498,7 @@ export class Race {
         const sev = Math.min(1, (v - 24) / 30);
         e.crash = { v, sev, flip: sev > 0.45 && Math.random() < (sev > 0.7 ? 0.85 : 0.6), rollDir: w.nl > 0 ? -1 : 1, spin: (Math.random() < 0.5 ? -1 : 1) * (2 + 4 * sev), lostWheels: [side, side + 2] };
         e.car.r += e.crash.spin;
+        if (this.moto) { e.car.fallDown(e.crash.rollDir, 3); e.car.fall.out = true; e.crash.flip = false; e.crash.lostWheels = []; }
         this.yellow = { idx: e.idx, s: e.s, until: this.time + 30, entity: e };
         this.events.push({ type: 'acidente', entity: e, v });
     }
@@ -478,7 +517,11 @@ export class Race {
         return rem <= 3 ? 'macio' : rem <= 6 ? 'medio' : 'duro';
     }
     aiStrategy(e) {
-        if (this.moto) return;
+        if (this.moto) {   // na moto não há troca de pneus programada: só para quem está danificado
+            const dm = e.car.dmg;
+            if (this.mode === 'corrida' && !e.boxReq && !e.pit && !e.finished && !e.car.fall && e.lap >= 1 && this.opts.laps - e.lap >= 1 && (dm.front > 0.55 || Math.max(...dm.susp) > 0.5)) { e.boxReq = true; e.nextCompound = this.suggestCompound(e); }
+            return;
+        }
         if (this.mode !== 'corrida' || e.boxReq || e.pit || e.finished || e.lap < 1) return;
         const w = Math.max(...e.car.tires.map((t) => t.wear));
         const rem = this.opts.laps - e.lap;   // voltas completas depois desta
@@ -571,6 +614,6 @@ export class Race {
         const dx = tr.lineX[j] - car.x, dz = tr.lineZ[j] - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
         const target = Math.min(...[0, 4, 8, 12, 16, 20].map((k) => tr.refSpeed[(i + Math.round(v * (0.12 / this.grip)) + k) % tr.n])) * 0.97 * Math.sqrt(this.grip);
-        return { steer: Math.max(-1, Math.min(1, -ang * (car.moto ? 5 : 2.4))), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
+        return { steer: car.moto ? car.steerFor(ang, Math.hypot(dx, dz)) : Math.max(-1, Math.min(1, -ang * 2.4)), throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0, brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0, drs: true };
     }
 }

@@ -306,17 +306,17 @@ export class Track {
 
     // carro ou moto: muda a velocidade de referência dos adversários e as cores da linha ideal
     setVehicle(moto) {
-        if (moto) this.computeSpeedProfile(1.2, 0.00001, 0.8, 0.75);
+        if (moto) this.computeSpeedProfile(1.2, 0.00001, 0.8, 0.75, 1.8);
         else this.computeSpeedProfile();
     }
 
     // velocidade de referência ao longo da linha ideal (curvas, frenagem e aceleração)
-    computeSpeedProfile(gripG = 2.3, aeroK = 0.00042, brakeG = 4.2, accelG = 1.1) {
+    computeSpeedProfile(gripG = 2.3, aeroK = 0.00042, brakeG = 4.2, accelG = 1.1, bankK = 4.1) {
         const N = this.n, v = new Float64Array(N), g = 9.81;
         for (let i = 0; i < N; i++) {
             // a_lat(v) = g*(gripG + aeroK*v²) = v²/R  →  v² = g*gripG / (1/R - g*aeroK)
             const inv = 1 / this.lineR[i] - g * aeroK;
-            const gr = gripG + 4.1 * Math.sin(Math.abs(this.bank[i]));   // curva inclinada segura mais (medido na física)
+            const gr = gripG + bankK * Math.sin(Math.abs(this.bank[i]));   // curva inclinada segura mais (medido na física)
             v[i] = inv <= 0 ? 95 : Math.min(95, Math.sqrt(g * gr / inv));
         }
         for (let pass = 0; pass < 2; pass++) {

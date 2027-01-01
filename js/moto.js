@@ -56,21 +56,20 @@ export function createMoto(opts = {}) {
     // ── motor, carenagem e tanque ──
     box(0.25, 0.26, 0.46, M.carbon, 0, 0.42, 0.03);
     box(0.12, 0.2, 0.34, M.metal, 0, 0.4, 0.1);
+    const parts = { side: {}, wing: {} };   // peças que se soltam nas batidas
     for (const s of [-1, 1]) {   // laterais da carenagem
-        blob(0.05, 0.24, 0.4, M.paint, s * 0.17, 0.57, 0.24, -0.12);
-        blob(0.036, 0.07, 0.34, M.accent, s * 0.2, 0.5, 0.26, -0.2);
-        box(0.16, 0.012, 0.11, M.carbon, s * 0.25, 0.7, 0.56, -0.15);   // asinhas
+        parts.side[s] = [blob(0.05, 0.24, 0.4, M.paint, s * 0.17, 0.57, 0.24, -0.12), blob(0.036, 0.07, 0.34, M.accent, s * 0.2, 0.5, 0.26, -0.2)];
+        parts.wing[s] = box(0.16, 0.012, 0.11, M.carbon, s * 0.25, 0.7, 0.56, -0.15);   // asinhas
     }
-    blob(0.18, 0.16, 0.26, M.paint, 0, 0.82, 0.56, 0.35);              // bico
+    parts.nose = blob(0.18, 0.16, 0.26, M.paint, 0, 0.82, 0.56, 0.35);  // bico
     blob(0.15, 0.09, 0.3, M.accent, 0, 0.32, 0.26, 0.05);              // quilha
     const smoke = M.glass.clone(); smoke.transparent = true; smoke.opacity = ghost ? 0.25 : 0.38; smoke.depthWrite = false;   // bolha fumê: dá para ver através
     const screen = blob(0.1, 0.085, 0.03, smoke, 0, 0.975, 0.57, -0.9); screen.renderOrder = 3; screen.castShadow = false;
     blob(0.17, 0.14, 0.27, M.paint, 0, 0.8, 0.08);                     // tanque
     blob(0.06, 0.04, 0.24, M.accent, 0, 0.92, 0.1);
     blob(0.13, 0.1, 0.34, M.paint, 0, 0.8, -0.46, 0.22);               // rabeta
-    blob(0.1, 0.06, 0.2, M.accent, 0, 0.88, -0.66, 0.28);
-    box(0.09, 0.045, 0.03, M.red, 0, 0.84, -0.86);
-    const pipe = add(new THREE.CylinderGeometry(0.06, 0.045, 0.42, 14), M.metal, -0.15, 0.6, -0.55); pipe.rotation.x = Math.PI / 2 - 0.25;
+    parts.tail = [blob(0.1, 0.06, 0.2, M.accent, 0, 0.88, -0.66, 0.28), box(0.09, 0.045, 0.03, M.red, 0, 0.84, -0.86)];
+    const pipe = parts.pipe = add(new THREE.CylinderGeometry(0.06, 0.045, 0.42, 14), M.metal, -0.15, 0.6, -0.55); pipe.rotation.x = Math.PI / 2 - 0.25;
     for (const s of [-1, 1]) limb([s * 0.07, 0.92, 0.45], [s * 0.26, 0.9, 0.36], 0.018, M.carbon);   // semiguidões
     // placa com o número
     let numTex = null;
@@ -84,16 +83,17 @@ export function createMoto(opts = {}) {
         const front = add(new THREE.PlaneGeometry(0.16, 0.12), mat, 0, 0.84, 0.82); front.rotation.x = -0.5;
     }
     // ── piloto deitado sobre o tanque ──
+    const rider = new THREE.Group(); body.add(rider);   // pernas e braços: saem da moto numa queda
     const torso = new THREE.Group(); body.add(torso);   // some na câmera do piloto (os olhos estão ali)
     for (const s of [-1, 1]) {
-        limb([s * 0.1, 0.93, -0.3], [s * 0.22, 0.72, 0.12], 0.078, M.suit);    // coxa
-        limb([s * 0.22, 0.72, 0.12], [s * 0.2, 0.42, -0.24], 0.058, M.suit);   // canela
-        limb([s * 0.2, 0.42, -0.24], [s * 0.2, 0.4, -0.1], 0.045, M.carbon);   // bota
-        limb([s * 0.17, 1.15, 0.12], [s * 0.3, 0.98, 0.22], 0.056, M.suit);    // braço
-        limb([s * 0.3, 0.98, 0.22], [s * 0.24, 0.91, 0.37], 0.046, M.suit);    // antebraço
-        blob(0.04, 0.035, 0.055, M.carbon, s * 0.24, 0.9, 0.39);               // luva
+        limb([s * 0.1, 0.93, -0.3], [s * 0.22, 0.72, 0.12], 0.078, M.suit, rider);    // coxa
+        limb([s * 0.22, 0.72, 0.12], [s * 0.2, 0.42, -0.24], 0.058, M.suit, rider);   // canela
+        limb([s * 0.2, 0.42, -0.24], [s * 0.2, 0.4, -0.1], 0.045, M.carbon, rider);   // bota
+        limb([s * 0.17, 1.15, 0.12], [s * 0.3, 0.98, 0.22], 0.056, M.suit, rider);    // braço
+        limb([s * 0.3, 0.98, 0.22], [s * 0.24, 0.91, 0.37], 0.046, M.suit, rider);    // antebraço
+        blob(0.04, 0.035, 0.055, M.carbon, s * 0.24, 0.9, 0.39, 0, rider);     // luva
         blob(0.062, 0.062, 0.062, M.accent, s * 0.18, 1.15, 0.11, 0, torso);   // ombreira
-        blob(0.05, 0.035, 0.07, M.accent, s * 0.245, 0.72, 0.13);              // joelheira
+        blob(0.05, 0.035, 0.07, M.accent, s * 0.245, 0.72, 0.13, 0, rider);    // joelheira
     }
     limb([0, 0.96, -0.3], [0, 1.15, 0.1], 0.135, M.suit, torso);               // tronco
     blob(0.1, 0.085, 0.17, M.paint, 0, 1.25, -0.05, -0.45, torso);             // corcunda aerodinâmica
@@ -118,6 +118,15 @@ export function createMoto(opts = {}) {
         sh.rotation.x = -Math.PI / 2; sh.castShadow = false; sh.renderOrder = 2;
     }
 
+    // piloto caído no asfalto (cópia do piloto, deitada ao lado da moto)
+    let fallen = null, down = false, riderOff = false;
+    const makeFallen = () => {
+        const g = new THREE.Group(), flat = new THREE.Group(), inner = new THREE.Group();
+        for (const part of [rider, torso, helmet]) { const c = part.clone(true); c.visible = true; inner.add(c); }
+        inner.position.set(0, -0.96, 0.1); flat.add(inner); flat.rotation.x = 0.49; flat.position.y = 0.2; g.add(flat);
+        g.visible = false; root.add(g); return g;
+    };
+    const fair = { paint: paint.clone(), accent: accent.clone(), scratch: new THREE.Color(0x3a3d42) };
     let spinAngle = 0, angle = 0, prevYaw = null, isLow = false;
     // inclinação pela curva que está fazendo (vale na corrida, no replay e no fantasma)
     const tilt = (yaw, v, dt) => {
@@ -129,16 +138,51 @@ export function createMoto(opts = {}) {
             angle += (want - angle) * Math.min(1, dt * 7);
         }
         lean.rotation.z = angle;
+        lean.position.y = 0;
+    };
+    // moto no chão, deitada para o lado da queda, com o piloto jogado ao lado
+    const setDown = (dir, thrown) => {
+        down = !!dir; riderOff = down && thrown;
+        rider.visible = torso.visible = !riderOff; if (riderOff) helmet.visible = false;
+        if (down) { angle = -dir * 1.42; lean.rotation.z = angle; lean.position.y = 0.24; }
+        if (riderOff && !ghost) {
+            fallen = fallen || makeFallen(); fallen.visible = true;
+            fallen.position.set(-dir * 1.5, 0, -0.9); fallen.rotation.y = dir * 0.7;
+            fallen.traverse((o) => { o.visible = true; });
+        } else if (fallen) fallen.visible = false;
     };
     return {
         moto: true, redMat: M.red, eyeY: 1.36, eyeZ: -0.02,
         get leanAngle() { return angle; },
-        setDamage() {}, setMirrorTexture() {}, setHaloView() {}, setLow(on) { isLow = on; },
+        get down() { return down; },
+        setDown,
+        setDamage(d) {
+            if (!d) return;
+            const side = d.frontSide || 1, f = d.front || 0, r = d.rear || 0;
+            parts.wing[side].visible = f < 0.12; parts.wing[-side].visible = f < 0.45;
+            screen.visible = f < 0.35;
+            parts.side[side].forEach((m) => { m.visible = f < 0.6; });
+            parts.nose.visible = f < 0.85;
+            parts.tail.forEach((m) => { m.visible = r < 0.4; });
+            parts.pipe.rotation.z = r > 0.25 || (d.engine || 0) > 0.6 ? 0.35 : 0;
+            if (!ghost) {   // carenagem ralada
+                const k = Math.min(0.6, (f + r) * 0.4);
+                M.paint.color.copy(fair.paint).lerp(fair.scratch, k); M.accent.color.copy(fair.accent).lerp(fair.scratch, k);
+                M.paint.roughness = 0.3 + k;
+            }
+            wheels[0].pivot.rotation.z = ((d.susp?.[0] || 0) - (d.susp?.[1] || 0)) * 0.12;
+        },
+        setMirrorTexture() {}, setHaloView() {}, setLow(on) { isLow = on; },
         get lowOn() { return isLow; },
         setCompound(c) { if (COMPOUNDS[c]) compound.color.set(COMPOUNDS[c].color); },
         root, body, helmet, wheels, wheelGroup, dispCanvas, dispTex,
         sync(car, y, dt) {
-            torso.visible = helmet.visible;
+            const wasOff = riderOff;
+            if (wasOff) helmet.visible = true;
+            torso.visible = helmet.visible; rider.visible = true;
+            if (fallen) fallen.visible = false;
+            down = riderOff = false;
+            if (wasOff) angle = 0;   // levantou: a moto volta a ficar em pé
             root.position.set(car.x, y, car.z);
             root.rotation.order = 'YXZ';
             root.rotation.y = car.yaw;
@@ -147,6 +191,7 @@ export function createMoto(opts = {}) {
             body.rotation.x = Math.max(-0.035, Math.min(0.035, -(car.gLon || 0) * 0.014));
             spinAngle += (car.vx / R) * dt;
             for (const w of wheels) w.spin.rotation.x = spinAngle;
+            if (car.fall) setDown(car.fall.dir, true);
         },
         place(p) {
             const v = this.last ? Math.min(100, Math.hypot(p.x - this.last.x, p.z - this.last.z) * 60) : 0;

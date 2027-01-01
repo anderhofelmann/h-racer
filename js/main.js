@@ -6,6 +6,7 @@ import { Track, TRACKS } from './track.js';
 import { buildWorld, applyAtmosphere } from './scene.js';
 import { createCar } from './carmodel.js';
 import { createMoto } from './moto.js';
+import { paraMoto } from './vocab.js';
 import { Input, calibrateWheel } from './input.js';
 import { Sound } from './audio.js';
 import { loadSettings, saveSettings, LEVELS } from './settings.js';
@@ -78,6 +79,7 @@ const radio = new Radio(sound, settings, (text) => {
     const el = $('hRadio');
     if (text) { el.querySelector('span').textContent = text; el.classList.remove('escondido'); } else el.classList.add('escondido');
 });
+radio.adapt = (t) => (isMoto() ? paraMoto(t) : t);
 const firstName = () => ((settings.playerName || '').trim().split(/\s+/)[0]) || 'piloto';
 
 // ── pista e mundo (trocam no menu) ──
@@ -200,7 +202,7 @@ function startSession(mode, champ = false, keepWeather = false) {
     else if (mode === 'treino') toast('Treino livre: boa pilotagem!');
 }
 
-function toast(msg, secs = 3.2) { const el = $('hToast'); el.textContent = msg; el.classList.remove('escondido'); st.toast = secs; }
+function toast(msg, secs = 3.2) { const el = $('hToast'); el.textContent = isMoto() ? paraMoto(msg) : msg; el.classList.remove('escondido'); st.toast = secs; }
 
 // ── eventos da sessão ──
 function handleEvents() {
@@ -236,9 +238,9 @@ function handleEvents() {
             // pedaços de carbono e da pintura voando da frente do carro
             const c = ev.entity.car, [fx, fz] = c.forward(), col = new THREE.Color(ev.entity.team.paint);
             if ((c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 < 150 * 150)
-                for (let k = 0; k < 26; k++) {
+                for (let k = 0, nose = ev.entity.car.moto ? 0.9 : 2.7; k < (ev.entity.car.moto ? 14 : 26); k++) {
                     const paintBit = k % 3 === 0, sx = (Math.random() - 0.5) * 2;
-                    st.fx.emit(c.x + fx * 2.7 + (Math.random() - 0.5) * 1.6, track.y[ev.entity.idx] + 0.25, c.z + fz * 2.7 + (Math.random() - 0.5) * 1.6,
+                    st.fx.emit(c.x + fx * nose + (Math.random() - 0.5) * 1.6, track.y[ev.entity.idx] + 0.25, c.z + fz * nose + (Math.random() - 0.5) * 1.6,
                         fx * c.speed * 0.5 + sx * 5, 1.5 + Math.random() * 4, fz * c.speed * 0.5 + (Math.random() - 0.5) * 5,
                         paintBit ? col.r : 0.09, paintBit ? col.g : 0.1, paintBit ? col.b : 0.11, 1, 0.12 + Math.random() * 0.1, 1.4, 0);
                 }
@@ -249,12 +251,21 @@ function handleEvents() {
                     'suspensao': 'Suspensão ' + WN[ev.wheel] + ' danificada · o carro puxa para o lado',
                     'furo': 'PNEU FURADO (' + WN[ev.wheel] + ') · vá para os boxes (B)',
                     'motor': ev.damage > 0.6 ? 'MOTOR MUITO DANIFICADO · alivie o giro' : 'Motor danificado por giro alto · troque de marcha antes' }[ev.part || 'asa'];
-                toast(msg, 4); input.rumble(1, 1, 300);
+                const motoMsg = c.moto && { 'asa': ev.damage > 0.6 ? 'CARENAGEM DESTRUÍDA · vá para os boxes (B)' : 'Carenagem danificada · a moto perde velocidade na reta',
+                    'asa-traseira': 'Rabeta danificada', 'suspensao': 'GARFO TORTO · a moto puxa para o lado, vá para os boxes (B)',
+                    'motor': 'Motor danificado na queda · menos potência' }[ev.part || 'asa'];
+                if (!(c.moto && c.fall)) toast(motoMsg || msg, 4);   // caído, vale o aviso da queda
+                input.rumble(1, 1, 300);
             }
         }
         else if (ev.type === 'aviso' && ev.entity.isPlayer) { toast('LIMITE DE PISTA · aviso ' + ev.n + ' de 3'); input.rumble(0.3, 0.3, 150); }
         else if (ev.type === 'punicao' && ev.entity.isPlayer) { toast('PUNIÇÃO: +5 s por cortar curvas' + (ev.total > 5 ? ' (total ' + ev.total + ' s)' : ''), 4); sound.beep(330, 0.4); }
         else if (ev.type === 'bandeirada') toast('BANDEIRA QUADRICULADA · vence ' + ev.entity.driver.name);
+        else if (ev.type === 'queda') {
+            if (ev.entity.isPlayer) { toast('VOCÊ CAIU · aguarde o piloto levantar a moto', 3.5); input.rumble(1, 1, 600); sound.beep(200, 0.35); }
+            else { const c = ev.entity.car, p = race.player.car; if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < 400 * 400) toast(ev.entity.driver.name + ' caiu!', 3); }
+        }
+        else if (ev.type === 'levantou' && ev.entity.isPlayer) { toast('De volta à pista' + (ev.entity.car.dmg.front > 0.55 ? ' · moto avariada, boxes (B)' : ''), 3); sound.beep(660, 0.12); }
         else if (ev.type === 'acidente') crashEvent(ev);
         else if (ev.type === 'roda-solta') looseWheel(ev);
         else if (ev.type === 'investigacao') toast('COMISSÁRIOS · incidente entre ' + ev.a.driver.name + ' e ' + ev.b.driver.name + ' sob investigação', 4);
@@ -272,8 +283,8 @@ function handleEvents() {
 // ── câmeras ──
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 function updateCamera(dt, x, y, z, yaw, car) {
-    const cockpit = st.cam === 'cockpit' && st.screen !== 'menu';
-    playerModel.helmet.visible = !cockpit;
+    const cockpit = st.cam === 'cockpit' && st.screen !== 'menu' && !car.fall;   // na queda, a câmera sai para fora
+    playerModel.helmet.visible = !cockpit || !!car.fall;
     playerModel.setHaloView(cockpit ? settings.halo : null);
     if (cockpit) {
         playerModel.body.updateMatrixWorld(true);
@@ -308,7 +319,7 @@ function updateCamera(dt, x, y, z, yaw, car) {
         if (st.camPos.distanceTo(want) > 20) st.camPos.copy(want);
         camera.position.copy(st.camPos);
         camera.lookAt(ax + fx * 5.5, y + (moto ? 0.8 : 0.85), az + fz * 5.5);
-        if (moto) camera.rotateZ(-playerModel.leanAngle * 0.18);
+        if (moto && !car.fall) camera.rotateZ(-playerModel.leanAngle * 0.18);
         camera.fov = 60 + Math.min(12, car.speed * 0.13);
     }
     camera.updateProjectionMatrix();
@@ -391,8 +402,8 @@ function updateHud() {
     const boxTxt = p.pit ? (p.pit.phase === 'parado' ? 'TROCANDO OS PNEUS…' : 'NOS BOXES · 80 KM/H') : p.boxReq ? 'BOX NESTA VOLTA · ' + COMPOUNDS[p.nextCompound].name.toUpperCase() : '';
     // danos por peça: só o que está quebrado
     const D = car.dmg, WN = ['DE', 'DD', 'TE', 'TD'], parts = [];
-    if (D.front > 0.04) parts.push('ASA DIANT. ' + Math.round(D.front * 100) + '%');
-    if (D.rear > 0.04) parts.push('ASA TRAS. ' + Math.round(D.rear * 100) + '%');
+    if (D.front > 0.04) parts.push((car.moto ? 'CARENAGEM ' : 'ASA DIANT. ') + Math.round(D.front * 100) + '%');
+    if (D.rear > 0.04) parts.push((car.moto ? 'RABETA ' : 'ASA TRAS. ') + Math.round(D.rear * 100) + '%');
     D.susp.forEach((v, i) => { if (D.wheelOff && D.wheelOff[i]) parts.push('RODA SOLTA ' + WN[i]); else if (v > 0.04) parts.push('SUSP. ' + WN[i] + (v >= 0.9 ? ' QUEBRADA' : '')); });
     D.flat.forEach((f, i) => { if (f) parts.push('FURO ' + WN[i]); });
     if (D.engine > 0.04) parts.push('MOTOR ' + Math.round(D.engine * 100) + '%');
@@ -807,6 +818,13 @@ function renderVehicle() {
         b.classList.toggle('ativo', (settings.vehicle || 'carro') === b.dataset.veiculo);
         b.onclick = () => { setVehicle(b.dataset.veiculo); renderVehicle(); };
     });
+    // menus que citam o carro
+    for (const el of document.querySelectorAll('[data-acao="garagem"] small, [data-acao="acerto"] b, [data-acao="acerto"] small, button[data-acao="acerto"], [data-camera="atras"], [data-mix="carros"]')) {
+        const alvo = el.matches('[data-mix]') ? el.parentElement.querySelector('span') : el;
+        if (!alvo || alvo.children.length) continue;
+        alvo.dataset.carro = alvo.dataset.carro || alvo.textContent;
+        alvo.textContent = isMoto() ? paraMoto(alvo.dataset.carro).replace('Asa, freio', 'Freio') : alvo.dataset.carro;
+    }
 }
 function renderClima() {
     document.querySelectorAll('[data-clima]').forEach((g) => g.querySelectorAll('button').forEach((b) => {
@@ -1186,7 +1204,7 @@ function crashEvent(ev) {
         const box = $('acidente');
         box.querySelector('.rotulo').textContent = 'BANDEIRA VERMELHA PARA VOCÊ'; box.querySelector('h2').textContent = 'Sua corrida acabou';
         const ps = box.querySelectorAll('p');
-        ps[0].innerHTML = 'O carro sofreu <b>dano irrecuperável</b> no acidente. A equipe de resgate chegou em seguida: você foi retirado do carro com <b>lesões no corpo</b> e levado ao centro médico do circuito para exames.';
+        ps[0].innerHTML = c.moto ? 'Você sofreu uma <b>queda grave</b> e a moto ficou destruída. A equipe de resgate chegou em seguida e levou você, com <b>lesões no corpo</b>, ao centro médico do circuito para exames.' : 'O carro sofreu <b>dano irrecuperável</b> no acidente. A equipe de resgate chegou em seguida: você foi retirado do carro com <b>lesões no corpo</b> e levado ao centro médico do circuito para exames.';
         ps[1].textContent = 'A corrida continua sem você. Em instantes aparece o resultado final, com o seu abandono.';
         // primeiro o piloto vê a batida; depois o aviso
         setTimeout(() => { if (st.race && st.race.player === e) $('acidente').classList.remove('escondido'); }, 2500);
@@ -1198,6 +1216,11 @@ function crashEvent(ev) {
 function crashVisual(e, model, tAt) {
     const cr = e.crash; if (!cr || !st.race) return;
     const t = tAt ?? st.race.time - e.outT, root = model.root;
+    if (model.moto) {
+        model.setDown(cr.rollDir || 1, true);
+        if (root.visible && Math.random() < (t < 1 ? 0.3 : 0.05)) st.fx.emit(e.car.x, track.y[e.idx] + 0.4, e.car.z, (Math.random() - 0.5) * 0.6, 1.4 + Math.random(), (Math.random() - 0.5) * 0.6, 0.32, 0.32, 0.34, 0.22, 0.5, 2.4, 1.2);
+        return;
+    }
     if (cr.flip) {
         const u = Math.min(1, t / 1.5);
         root.position.y += 2.6 * cr.sev * Math.sin(Math.PI * u);           // voa e cai
@@ -1259,9 +1282,9 @@ function frame(now) {
         st.lastCmd = cmd;
         if (cmd.pause) showScreen('pause');
         if (cmd.camera) { st.cam = st.cam === 'cockpit' ? 'atras' : 'cockpit'; sound.click(); }
-        if (cmd.reset && race.phase === 'running' && !p.pit) { race.recover(p); toast('De volta à pista'); }
+        if (cmd.reset && race.phase === 'running' && !p.pit && !p.car.fall) { race.recover(p); toast('De volta à pista'); }
         // boxes: B pede/cancela a parada; N escolhe o pneu
-        if (cmd.box && race.moto) toast('Na moto não há parada nos boxes');
+        if (cmd.box && race.moto && race.mode !== 'corrida') toast('Boxes só na corrida');
         else if (cmd.box && race.phase === 'running' && !p.pit && !p.finished) {
             p.boxReq = !p.boxReq;
             if (p.boxReq && !p.nextCompound) p.nextCompound = race.suggestCompound(p);
@@ -1322,12 +1345,21 @@ function frame(now) {
     pitVisual(p, playerModel);
     if (p.out) crashVisual(p, playerModel); else playerModel.root.visible = true;
     // adversários (versão simples quando longe)
+    // moto arrastando no chão: faíscas no asfalto, terra na grama
+    if (st.screen === 'play' && st.race && st.race.moto) for (const e of st.race.entities) {
+        const c = e.car;
+        if (!c.fall || c.speed < 4) continue;
+        const dirt = c.tires[2].surface !== 'asfalto' && c.tires[2].surface !== 'zebra';
+        for (let k = 0; k < 4; k++) st.fx.emit(c.x + (Math.random() - 0.5), track.y[e.idx] + 0.12, c.z + (Math.random() - 0.5), (Math.random() - 0.5) * 5, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 5,
+            dirt ? 0.4 : 1, dirt ? 0.32 : 0.72, dirt ? 0.2 : 0.25, 0.9, dirt ? 0.3 : 0.05, dirt ? 1.2 : 0.4, dirt ? 1.5 : 0);
+    }
     // motor danificado: fumaça saindo pela traseira
     if (st.screen === 'play' && st.race) for (const e of st.race.entities) {
         const en = e.car.dmg.engine;
-        if (en > 0.35 && Math.random() < dt * 30 * en) {
-            const [fx, fz] = e.car.forward(), g = en > 0.75 ? 0.25 : 0.55;
-            st.fx.emit(e.car.x - fx * 2.5, track.y[e.idx] + 0.55, e.car.z - fz * 2.5, -fx * e.car.speed * 0.1, 1 + Math.random(), -fz * e.car.speed * 0.1, g, g, g, 0.4, 0.8, 1.6, 2.4);
+        const bike = e.car.moto;
+        if (en > (bike ? 0.5 : 0.35) && !(bike && (e.car.fall || e.out)) && Math.random() < dt * (bike ? 12 : 30) * en) {
+            const [fx, fz] = e.car.forward(), g = en > 0.75 ? 0.25 : 0.55, tail = bike ? 0.9 : 2.5;
+            st.fx.emit(e.car.x - fx * tail, track.y[e.idx] + 0.55, e.car.z - fz * tail, -fx * e.car.speed * 0.1, 1 + Math.random(), -fz * e.car.speed * 0.1, g, g, g, 0.4, 0.8, 1.6, 2.4);
         }
     }
     // nos boxes: equipe trabalhando, carro no macaco e rodas saindo e voltando

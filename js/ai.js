@@ -101,7 +101,7 @@ export class AIDriver {
         const dx = px - car.x, dz = pz - car.z;
         const ang = Math.atan2(dx * lx + dz * lz, dx * fx + dz * fz);
         return {
-            steer: clamp(-ang * (car.moto ? 5 : 2.4), -1, 1),
+            steer: car.moto ? car.steerFor(ang, Math.hypot(dx, dz)) : clamp(-ang * 2.4, -1, 1),
             throttle: v < target ? Math.min(1, (target - v) * 0.35 + 0.35) : 0,
             brake: v > target + 1.2 ? Math.min(1, (v - target) * 0.22) : 0,
             drs: true,

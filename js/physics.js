@@ -49,7 +49,7 @@ export const MOTO_SPEC = {
     powerMax: 195e3, rpmIdle: 5500, rpmPeak: 15500, rpmMax: 17000,
     gears: [13.9, 11.2, 9.3, 7.9, 6.75, 5.85],
     brakeMax: 3400, brakeFront: 0.7, engineBrakeK: 0.22,
-    mu0: 1.8, loadRef: 1100,
+    mu0: 1.8, loadRef: 1100, muLat: 1.5,
     relax: 0.24, heatK: 3.4, wearK: 0.3,
 };
 
@@ -121,6 +121,7 @@ export class Car {
         // Convenção (mão direita, y para cima): yaw 0 = andando para +z; yaw cresce girando à esquerda.
         // No carro: vx para a frente, vy para a esquerda, r positivo = girando à esquerda.
         this.x = x; this.z = z; this.yaw = yaw;
+        this.fall = null; this.lat = 0; this.slipT = 0;
         this.vx = 0; this.vy = 0; this.r = 0;
         this.gear = 1; this.rpm = this.s.rpmIdle; this.shiftT = 0;
         this.steer = 0; this.steerAngle = 0;
@@ -158,6 +159,7 @@ export class Car {
     // input: {throttle 0..1, brake 0..1, steer -1..1 (direita +), drs bool, upshift, downshift}
     // env: {surface(x,z) -> {mu, drag, bump}, slope (subida em m/m na direção do carro), draft 0..1, drsZone bool}
     step(input, env) {
+        if (this.moto) return this.stepMoto(input, env);
         const s = this.s, dt = DT;
         const m = s.mass + this.fuel;
         const v = this.speed;
@@ -346,13 +348,6 @@ export class Car {
         let ayB = Fy / m - this.r * this.vx;
         this.vx += axB * dt; this.vy += ayB * dt;
         this.r += (Mz / s.iz) * dt;
-        // moto: quem pilota corrige o que o pneu não segura; sem isso o modelo leve rodopia e ganha energia sozinho
-        if (s.moto) {
-            const rMax = Math.min(2.2, 1.6 * G / Math.max(Math.abs(this.vx), 7));
-            this.r = clamp(this.r, -rMax, rMax);
-            const vyMax = 0.6 + 0.07 * Math.abs(this.vx);
-            this.vy = clamp(this.vy, -vyMax, vyMax);
-        }
         // ajuda contra rodopio: quando o carro anda de lado, gira de volta para a direção em que ele vai
         // (sem passar do ponto); bem devagar, o volante vira o carro quase no lugar para voltar à pista
         if (as.spinHelp) {
@@ -387,6 +382,147 @@ export class Car {
         this.fuel = Math.max(0, this.fuel - power * dt / (44e6 * 0.5));
         this.gLat = this.ay / G; this.gLon = this.ax / G;
         this.downforce = down;
+    }
+
+    // ── moto ──
+    // Quem pilota uma moto escolhe o quanto deitar: o comando pede aceleração lateral, e a moto leva um instante
+    // para deitar. Com a ajuda ligada, o comando todo fica no limite do pneu; sem ela, dá para passar e cair.
+    // Frear e acelerar dividem a aderência com a curva. Na grama ou brita, deitado e rápido, a moto escorrega.
+    fallDown(dir, spin = 1.6) {
+        if (this.fall) return;
+        this.fall = { t: 0, dir: dir || 1, v0: Math.max(1, Math.abs(this.vx)), spin: -(dir || 1) * spin, out: false };
+        this.lat = 0;
+    }
+
+    // comando de direção para fazer a curva até um ponto (ângulo à esquerda e distância): usado pelos adversários
+    steerFor(ang, dist) {
+        const v = Math.max(Math.abs(this.vx), 3), ay = 2 * v * v * Math.sin(ang) / Math.max(6, dist);
+        const lim = this.assists.steerHelp ? 0.97 : 1.12, aMax = this.aMax || 14;
+        return clamp(-ay / (lim * Math.min(aMax, v * v / 6 + 0.5)), -0.94 / lim, 0.94 / lim);
+    }
+
+    stepMoto(input, env) {
+        const s = this.s, dt = DT, m = s.mass + this.fuel, as = this.assists, d = this.dmg;
+        // piso sob cada roda
+        let mu = 1, drag = 0;
+        for (let i = 0; i < 4; i++) {
+            const [wx, wz] = this.wheelPos(i);
+            const surf = env.surface ? env.surface(wx, wz) : { mu: 1, drag: 0 };
+            this.tires[i].surface = surf.name || 'asfalto';
+            mu = Math.min(mu, surf.mu); drag = Math.max(drag, surf.drag || 0);
+        }
+        if (this.fall) { this.stepFall(mu, drag); return; }
+        if (this.shiftT > 0) this.shiftT -= dt;
+        const wear = this.tires[2].wear;
+        const grip = (env.grip ?? 1) * tyreMul(this.compound, env.grip ?? 1) * wearGrip(wear) * mu * (1 - 0.22 * Math.max(...d.susp));
+        const aMax = s.muLat * G * grip;
+        let v = this.vx;
+        const sp = Math.abs(v);
+
+        // ── comandos ──
+        const revAuto = this.gear === -1 && as.autoGear;
+        const thr = clamp((revAuto ? input.brake : input.throttle) || 0, 0, 1), brk = clamp((revAuto ? input.throttle : input.brake) || 0, 0, 1);
+        const target = clamp(input.steer || 0, -1, 1), rate = (as.steerHelp ? 3.4 : 8) * dt;
+        this.steer += clamp(target - this.steer, -rate, rate);
+        this.steerAngle = -this.steer * 0.12 / (1 + sp / 20);
+
+        // ── câmbio ──
+        const ratio = () => (this.gear === -1 ? s.gears[0] : s.gears[this.gear - 1]);
+        const rpmOf = () => (sp / s.wheelR) * 60 / (2 * Math.PI) * ratio();
+        if (as.autoGear) {
+            const stopped = sp < 0.8;
+            if (this.gear >= 1 && stopped && (input.brake || 0) > 0.5 && (input.throttle || 0) < 0.05) {
+                this.revHold = (this.revHold || 0) + dt;
+                if (this.revHold > 0.6) { this.gear = -1; this.revHold = 0; }
+            } else this.revHold = 0;
+            if (this.gear === -1) { if (stopped && (input.throttle || 0) > 0.1) this.gear = 1; }
+            else if (rpmOf() > s.rpmMax - 350 && this.gear < s.gears.length) this.shift(1);
+            else if (this.gear > 1 && (sp / s.wheelR) * 60 / (2 * Math.PI) * s.gears[this.gear - 2] < s.rpmMax * 0.78) this.shift(-1);
+        } else {
+            if (input.upshift) this.shift(1);
+            if (input.downshift) this.shift(-1);
+        }
+        this.rpm = clamp(rpmOf(), s.rpmIdle, s.rpmMax + 300);
+
+        // ── para a frente e para trás ──
+        let drive = 0, power = 0;
+        if (this.shiftT <= 0 && rpmOf() < s.rpmMax + 100 && thr > 0) {
+            power = enginePower(this.rpm, s) * thr * s.eff * (1 - 0.4 * d.engine);
+            drive = Math.min(power / Math.max(sp, 14) / m, 0.9 * G * s.b / s.h, aMax * 0.85);   // tração e antiempinada
+        }
+        let brake = brk * Math.min(12.5, 0.95 * G * s.a / s.h, aMax * 0.9);
+        const engineBrake = thr < 0.05 && sp > 1 ? 1.4 : 0;
+
+        // ── curva ──
+        const lim = as.steerHelp ? 0.97 : 1.12;
+        // curva inclinada a favor segura mais (env.bank > 0 = lado esquerdo mais alto, ajuda a virar à direita)
+        const turnSign = Math.sign(-this.steer || this.lat || 0);
+        const help = Math.sin(clamp(-turnSign * (env.bank || 0), 0, 0.5));
+        const aTurn = aMax * (1 + 0.9 * help) + G * help;
+        this.aMax = aTurn;
+        let want = -this.steer * lim * aTurn;
+        const byRadius = sp * sp / 6;                          // devagar: limite é o raio de giro, não o pneu
+        want = clamp(want, -byRadius, byRadius);
+        if (sp > 5) want += (d.susp[0] - d.susp[1]) * 2.2;     // garfo torto puxa
+        if (this.lat === undefined) this.lat = 0;
+        this.lat += clamp(want - this.lat, -44 * dt, 44 * dt); // deitar e levantar leva um instante
+        const side = Math.abs(this.lat) / aTurn;
+        // aderência dividida entre a curva e o freio/acelerador
+        const avail = aMax * Math.sqrt(Math.max(0, 1 - Math.min(1, side) ** 2));
+        const locked = brake > avail + 2 && !as.abs, spinning = drive > avail + 2 && !as.tc;
+        if (as.abs) brake = Math.min(brake, Math.max(avail, aMax * 0.35));
+        if (as.tc) drive = Math.min(drive, Math.max(avail, aMax * 0.15));
+        const used = Math.hypot(Math.max(brake, drive) / aMax, side);
+        // com ajudas, quem pede demais só abre a curva; sem elas, ou em piso ruim de repente, escorrega
+        const slipping = (side > 1.07) || ((locked || spinning) && used > 1.12);
+        this.slipT = slipping ? (this.slipT || 0) + dt : Math.max(0, (this.slipT || 0) - dt * 2);
+        const hold = as.spinHelp ? 0.24 : 0.12;
+        if (this.slipT > hold && sp > 13 && Math.abs(this.lat) > 5) { this.slipT = 0; this.fallDown(Math.sign(this.lat)); return; }
+        let turn = clamp(this.lat, -aTurn, aTurn);
+        if (used > 1 && (as.abs || as.tc)) turn *= Math.max(0.6, 1 / used);   // abre a trajetória
+
+        const air = 0.5 * RHO * s.cdA * (1 - 0.3 * clamp(env.draft || 0, 0, 1)) * (1 + 0.35 * d.front) * v * v / m;
+        const resist = air + (drag + s.crr) * G + engineBrake + brake;
+        const dir = v >= 0 ? 1 : -1;
+        let acc = (this.gear === -1 ? 0 : drive) - dir * (sp > 0.3 ? resist : resist * sp / 0.3) - G * clamp(env.slope || 0, -0.3, 0.3);
+        v += acc * dt;
+        if (this.gear === -1) { if ((revAuto ? thr === 0 && (input.brake || 0) > 0.2 : (input.throttle || 0) > 0.2) && v > -3) v -= 2 * dt; }
+        else if (v < 0) v = 0;
+        if (Math.abs(v) < 0.4 && thr < 0.02) v = 0;
+        this.vx = v;
+        this.vy *= Math.max(0, 1 - 7 * dt);                    // empurrões de batida somem depressa
+        this.r = Math.abs(v) > 0.3 ? turn / Math.max(Math.abs(v), 1) : 0;
+        this.yaw += this.r * dt;
+        const [fx, fz] = this.forward(), [lx, lz] = this.left();
+        this.x += (fx * this.vx + lx * this.vy) * dt; this.z += (fz * this.vx + lz * this.vy) * dt;
+        this.distance += Math.abs(v) * dt;
+        this.ax += (acc - this.ax) * Math.min(1, dt * 12);
+        this.ay += (turn - this.ay) * Math.min(1, dt * 12);
+        this.gLat = this.ay / G; this.gLon = this.ax / G; this.downforce = 0; this.drs = false;
+        this.fuel = Math.max(0, this.fuel - power * Math.abs(v > 14 ? 1 : v / 14) * dt / (44e6 * 0.4));
+        for (let i = 0; i < 4; i++) {
+            const t = this.tires[i];
+            t.fz = m * G / 4; t.slip = Math.min(1, used > 0.92 ? (used - 0.92) * 6 : 0); t.lock = locked; t.spin = spinning; t.abs = false;
+            t.temp += (80 + 22 * side + (locked || spinning ? 30 : 0) - t.temp) * 0.15 * dt;
+            t.wear = Math.min(1, t.wear + (side * side + (brake + drive) / 30) * sp * 2.2e-7 * this.wearMul * COMPOUNDS[this.compound].wear * dt * 4);
+        }
+    }
+
+    // caída: a moto arrasta no chão até parar; depois o piloto levanta (a não ser que o acidente tenha sido grave)
+    stepFall(mu, drag) {
+        const f = this.fall, dt = DT;
+        f.t += dt;
+        // escorrega na direção em que ia (não faz curva), rodando sobre si
+        let [wx, wz] = this.worldVel();
+        const sp = Math.hypot(wx, wz), k = Math.max(0, sp - (6.5 + drag * 60) * dt);
+        this.r = f.spin * Math.min(1, k / f.v0);
+        this.yaw += this.r * dt;
+        const q = sp > 1e-6 ? k / sp : 0;
+        wx *= q; wz *= q;
+        this.setWorldVel(wx, wz);
+        this.x += wx * dt; this.z += wz * dt;
+        this.rpm = this.s.rpmIdle; this.gLat = 0; this.gLon = 0; this.ax = 0; this.ay = 0; this.lat = 0;
+        if (!f.out && k < 0.3 && f.t > 3.5) { this.fall = null; this.vx = 0; this.vy = 0; this.r = 0; this.gear = 1; this.steer = 0; this.slipT = 0; }
     }
 
     // velocidade no mundo (x, z)
