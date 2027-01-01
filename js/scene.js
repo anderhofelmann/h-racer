@@ -257,6 +257,7 @@ export function buildWorld(track, renderer, settings) {
     // arquibancadas sempre do lado oposto aos boxes (no oval os boxes ficam à esquerda)
     const ps = track.pitSide, os = -ps;
     for (const [from, to, side, kind] of (street ? [[40, 260, os, 'stand'], [40, 260, ps, 'pits']] : [[30, 330, os, 'stand'], [-150, 10, os, 'stand'], [40, 300, ps, 'pits']])) {
+        if (kind === 'stand' && track.id === 'oval') continue;   // no oval a arquibancada escondia a reta da largada no replay
         const i0 = Math.round(from / STEP + track.n) % track.n, i1 = Math.round(to / STEP + track.n) % track.n;
         const mid = Math.round((from + to) / 2 / STEP + track.n) % track.n, len = to - from;
         const off = kind === 'pits' ? half + (street ? 32 : 28) : track.wall + 9 + (street ? 4 : 0);   // prédio dos boxes atrás das garagens

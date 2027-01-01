@@ -45,12 +45,16 @@ export class ReplayRecorder {
 // Câmeras de TV na beira da pista: uma a cada ~200 m, do lado de fora da curva, no alto
 export function tvCameras(track) {
     const cams = [], every = Math.round(200 / 2);
-    for (let i = 60; i < track.n - 20; i += every) {   // começa depois do pórtico da largada
+    const pontos = [track.n - 30];                      // uma câmera atrás do grid, para a largada
+    for (let i = 60; i < track.n - 20; i += every) pontos.push(i);   // as demais começam depois do pórtico
+    for (const i of pontos) {
         let curv = 0;
         for (let k = -20; k <= 20; k++) curv += track.curv[(i + k + track.n) % track.n];
-        const side = curv > 0 ? -1 : 1;  // curva para a esquerda: câmera do lado direito (fora)
+        // na reta da largada as arquibancadas ficam de um lado: a câmera vai para o lado dos boxes, que tem a vista livre
+        const s = i / track.n * track.length, retaPrincipal = s < 360 || s > track.length - 170;
+        const side = retaPrincipal ? track.pitSide : curv > 0 ? -1 : 1;  // curva para a esquerda: câmera do lado direito (fora)
         const off = side * (track.width / 2 + (track.street ? 2.0 : 9));
-        cams.push({ i, x: track.x[i] + track.leftX(i) * off, z: track.z[i] + track.leftZ(i) * off, y: track.y[i] + (track.street ? 4 : 6.5) });
+        cams.push({ i, x: track.x[i] + track.leftX(i) * off, z: track.z[i] + track.leftZ(i) * off, y: track.y[i] + (retaPrincipal ? 8 : track.street ? 4 : 6.5) });
     }
     return cams;
 }
