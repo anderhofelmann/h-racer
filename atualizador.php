@@ -55,12 +55,19 @@ function http_get(string $url, ?string $destino = null): array {
     if ($destino) { file_put_contents($destino, $body); return [$code, '', '']; }
     return [$code, $body, ''];
 }
+// O commit mais recente do ramo, em tempo real. A API e o pacote "por nome do ramo" do GitHub guardam cache de alguns
+// minutos e podiam instalar a versão anterior; a lista de referências do git não guarda.
+function ultimo_sha(): ?string {
+    [$code, $body] = http_get('https://github.com/' . REPO . '.git/info/refs?service=git-upload-pack');
+    return $code === 200 && preg_match('#([0-9a-f]{40}) refs/heads/' . preg_quote(BRANCH, '#') . '\n#', $body, $m) ? $m[1] : null;
+}
 function ultima_versao(): ?array {
-    [$code, $body] = http_get('https://api.github.com/repos/' . REPO . '/commits/' . BRANCH);
-    if ($code !== 200) return null;
-    $j = json_decode($body, true);
-    if (!is_array($j) || empty($j['sha'])) return null;
-    return ['sha' => (string)$j['sha'], 'data' => (string)($j['commit']['committer']['date'] ?? ''), 'msg' => strtok((string)($j['commit']['message'] ?? ''), "\n")];
+    $sha = ultimo_sha();
+    if ($sha === null) return null;
+    // data e mensagem: pedidas pelo código do commit, que nunca muda (se a API falhar, a atualização segue sem elas)
+    [$code, $body] = http_get('https://api.github.com/repos/' . REPO . '/commits/' . $sha);
+    $j = $code === 200 ? json_decode($body, true) : null;
+    return ['sha' => $sha, 'data' => (string)($j['commit']['committer']['date'] ?? ''), 'msg' => strtok((string)($j['commit']['message'] ?? ''), "\n") ?: ''];
 }
 function protegido(string $rel): bool {
     $primeiro = explode('/', $rel)[0];
@@ -90,7 +97,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['acao'] ?? '') === 
         try {
             if (!class_exists('ZipArchive')) throw new RuntimeException('A extensão "zip" do PHP não está ativa na hospedagem. Ative-a no painel (Seletor de PHP / extensões) e tente de novo.');
             if (!is_writable($raiz)) throw new RuntimeException('A pasta do jogo não aceita gravação pelo PHP. Ajuste a permissão (755) da pasta ' . $raiz . '.');
-            [$code, , $err] = http_get('https://codeload.github.com/' . REPO . '/zip/refs/heads/' . BRANCH, $zip);
+            if (!$ultima) throw new RuntimeException('Não consegui consultar o GitHub agora. Nada foi alterado.');
+            [$code, , $err] = http_get('https://codeload.github.com/' . REPO . '/zip/' . $ultima['sha'], $zip);   // o pacote exato desse commit
             if ($code !== 200 || !is_file($zip) || filesize($zip) < 100) throw new RuntimeException('Não consegui baixar do GitHub (HTTP ' . $code . ($err ? ', ' . $err : '') . ').');
             registra('Pacote baixado: ' . round(filesize($zip) / 1024) . ' KB.');
             $z = new ZipArchive();
@@ -127,7 +135,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['acao'] ?? '') === 
                 registra(($existia ? 'Atualizado: ' : 'Novo: ') . $rel);
             }
             if (function_exists('opcache_reset')) @opcache_reset();
-            $info = $ultima ?: ['sha' => '', 'data' => '', 'msg' => ''];
+            $info = $ultima;
             $info['instalada_em'] = date('c');
             @file_put_contents($versaoFile, json_encode($info, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
             $instalada = $info;
